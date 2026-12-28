@@ -1,0 +1,48 @@
+# 本机配置与凭据
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.work/
+.dsh/
+
+# 运行期生成物
+backend/data.sqlite3
+*.sqlite3
+*.db
+*.dump
+*.log
+
+# 其他私有输入与本地产出
+course-materials/
+labs/
+raw/
+数据/
+uploads/
+exports/
+*.zip
+*.7z
+*.rar
+
+# 依赖、构建产物与本机工具
+node_modules/
+dist/
+build/
+coverage/
+.tmp-build/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 受控资料目录：企业已脱敏并授权公开，随仓库一同发布。
+# 上面按扩展名的忽略规则会排除这些文件，这里显式放行。
+!source-materials/
+!source-materials/**
