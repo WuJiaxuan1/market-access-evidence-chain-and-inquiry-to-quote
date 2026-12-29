@@ -15,6 +15,7 @@ __all__ = [
     "evidence_checks",
     "extract_requirements",
     "filter_pending_flags",
+    "invalidate",
     "QUOTE_PENDING_FLAGS",
     "refresh_checks",
     "serialize_checks",
@@ -22,6 +23,8 @@ __all__ = [
 ]
 
 FROM_HEADER = re.compile(r"^\s*\**From\**\s*[:：]\s*(.+)$", re.I | re.M)
+PRICE_FIELDS = {"products", "first_order_tons", "monthly_tons", "containers", "packaging", "trade_term", "destination_port", "delivery_window", "payment_terms"}
+EVIDENCE_FIELDS = {"products", "certification_and_documents", "certification_hard", "production_site", "alternative_accepted"}
 QUOTE_PENDING_FLAGS = (
     "特殊折扣",
     "信用额度",
@@ -31,6 +34,19 @@ QUOTE_PENDING_FLAGS = (
     "关税",
     "历史成交价口径",
 )
+
+
+def invalidate(inquiry, reason, supersede_approved=True, field=None):
+    """A change to requirements or evidence invalidates earlier conclusions until they are recomputed."""
+    if field is not None and field not in PRICE_FIELDS | EVIDENCE_FIELDS:
+        return
+    if field is not None and field not in PRICE_FIELDS:
+        inquiry.quotes.filter(status__in=["draft", "pending", "returned"]).update(recheck_required=True, recheck_reason=reason)
+        return
+    if supersede_approved:
+        inquiry.quotes.filter(status="approved").update(status="superseded", recheck_required=True, recheck_reason=reason)
+    inquiry.quotes.filter(status__in=["draft", "pending", "returned"]).update(recheck_required=True, recheck_reason=reason)
+    inquiry.checks.update(stale=True)
 
 
 def filter_pending_flags(values):

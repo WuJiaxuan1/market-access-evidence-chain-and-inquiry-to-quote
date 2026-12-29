@@ -58,6 +58,38 @@ REQUIREMENT_FIELDS = {
     "technical_parameters", "samples", "attachments", "lot_number_question", "attachment_yarn_list",
     "grs_equivalence", "questions",
 }
+REQUIREMENT_LABELS = {
+    "products": "产品牌号",
+    "product_preference": "牌号选择",
+    "first_order_tons": "首批数量",
+    "monthly_tons": "月采购量",
+    "annual_tons": "年采购量",
+    "containers": "货柜数量",
+    "packaging": "包装规格",
+    "trade_term": "贸易条款",
+    "origin_port": "起运港",
+    "destination_port": "目的港",
+    "shipping_schedule": "船期",
+    "delivery_window": "交付时间",
+    "delivery_date": "交付日期",
+    "payment_terms": "付款条件",
+    "currency": "币种",
+    "industry": "所属行业",
+    "end_use": "最终用途",
+    "market": "目标市场",
+    "brand_requirement": "品牌要求",
+    "certification_and_documents": "认证与资料",
+    "certification_hard": "认证是否硬性",
+    "alternative_accepted": "是否接受替代",
+    "production_site": "生产厂址",
+    "technical_parameters": "技术参数",
+    "samples": "样品",
+    "attachments": "附件",
+    "lot_number_question": "批号问题",
+    "attachment_yarn_list": "纱线清单",
+    "grs_equivalence": "再生等效性",
+    "questions": "客户提问",
+}
 QUOTED_LINE = re.compile(r"^\s*>+")
 QUOTE_HEADER = re.compile(r"^\s*(?:On .+ wrote:|发件人[:：]|From[:：]|-{2,}\s*(?:Original Message|Forwarded message)|-----Original Message-----)", re.I)
 MAIL_HEADER = re.compile(r"^\s*\**(?:From|To|Cc|Subject|Date|Sent|发件人|收件人|主题|日期)\**\s*[:：]", re.I)

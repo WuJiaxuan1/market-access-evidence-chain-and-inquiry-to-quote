@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .enterprise_data import missing_documents, product_materials
-from .models import CertificateScope, Evidence, EvidenceCheck, ReviewTask
+from .models import CertificateScope, Evidence, EvidenceCheck
 from .parsing import chip_codes, gloss_codes, monomer_codes
 
 
@@ -262,34 +262,10 @@ def serialize_checks(checks):
 
 
 def sync_tasks(inquiry, checks):
-    open_titles = set()
-    for check in checks:
-        if not needs_human(check):
-            continue
-        title = check.next_step
-        open_titles.add(title)
-        task = inquiry.tasks.filter(title=title, status="open").first()
-        if task:
-            task.evidence_check = check
-            task.owner_role = check.owner_role
-            task.save(update_fields=["evidence_check", "owner_role", "updated_at"])
-            continue
-        ReviewTask.objects.create(inquiry=inquiry, title=title, owner_role=check.owner_role, evidence=check.reference, evidence_check=check, close_condition=f"{check.requirement} 核验结论为已匹配，或由负责人登记明确结论")
-    for field_key, role, title in (("attachment_yarn_list", "销售", "向客户索取纱线清单附件"), ("lot_number_question", "销售", "向客户确认纱线批号与切片批号的对应关系")):
-        field = inquiry.requirements.get(field_key)
-        if field and field.get("status") != "confirmed":
-            open_titles.add(title)
-            if not inquiry.tasks.filter(title=title, status="open").exists():
-                ReviewTask.objects.create(inquiry=inquiry, title=title, owner_role=role, source="field", close_condition="客户邮件确认后由销售登记")
-    if inquiry.customer_id is None and inquiry.customer_name != "待确认客户":
-        title = "确认客户档案归属"
-        open_titles.add(title)
-        if not inquiry.tasks.filter(title=title, status="open").exists():
-            ReviewTask.objects.create(inquiry=inquiry, title=title, owner_role="销售", source="customer", close_condition="销售在询盘中选择客户档案；不得仅因航线或目的港相同而自动合并")
-    for task in inquiry.tasks.filter(status="open", source__in=["check", "field", "customer"]):
-        if task.title not in open_titles:
-            task.status = "closed"
-            task.save(update_fields=["status", "updated_at"])
+    """Keep the one unified todo list in step with the inquiry. The rows are owned by core.todos."""
+    from . import todos
+
+    todos.rebuild(inquiry)
 
 
 def refresh_checks(inquiry):

@@ -2,7 +2,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 
-from .models import Evidence, PriceTier, ReviewTask
+from .models import Evidence, PriceTier
 
 RESOLUTION_FIELDS = ("resolved", "resolution_note", "resolved_by", "resolved_at")
 
@@ -64,23 +64,6 @@ def review_claims(inquiry):
         reviewed.append(item)
     inquiry.claims = reviewed
     inquiry.save(update_fields=["claims", "updated_at"])
-    titles = set()
-    for item in reviewed:
-        if item.get("resolved"):
-            continue
-        if item["status"] == "conflict":
-            titles.add(f"核实邮件 {item['source_message']} 中的证书编号 {item['statement']} 与归档原件不一致")
-        elif item["status"] == "unverified" and item.get("kind") == "附件":
-            titles.add(f"核实邮件 {item['source_message']} 所述附件是否实际发出并归档")
-    for title in sorted(titles):
-        if inquiry.tasks.filter(title=title, status="open").exists():
-            continue
-        ReviewTask.objects.create(inquiry=inquiry, title=title, owner_role="认证与质量", source="claim", close_condition="负责人登记核验结论并归档对应证据")
-    for task in inquiry.tasks.filter(status="open", source="claim"):
-        if task.title not in titles:
-            task.status = "closed"
-            task.return_reason = "重新核对后该事项不再适用"
-            task.save(update_fields=["status", "return_reason", "updated_at"])
     return reviewed
 
 

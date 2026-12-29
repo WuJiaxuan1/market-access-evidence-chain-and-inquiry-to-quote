@@ -291,6 +291,11 @@ class ReviewTask(models.Model):
     return_reason = models.TextField(blank=True)
     evidence_check = models.ForeignKey(EvidenceCheck, null=True, blank=True, on_delete=models.SET_NULL)
     source = models.CharField(max_length=20, default="check")
+    detail = models.TextField(blank=True)
+    link_key = models.CharField(max_length=160, blank=True)
+    completed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="completed_tasks")
+    completed_at = models.DateTimeField(null=True, blank=True)
+    position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
