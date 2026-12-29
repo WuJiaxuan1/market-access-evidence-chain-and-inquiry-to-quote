@@ -12,7 +12,7 @@
 [![react](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![typescript](https://img.shields.io/badge/typescript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![vite](https://img.shields.io/badge/vite-7-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
-[![tests](https://img.shields.io/badge/tests-33%20unit%20%2B%2074%20scenario-21BB42)](scripts/)
+[![tests](https://img.shields.io/badge/tests-58%20unit%20%2B%2074%20scenario-21BB42)](scripts/)
 [![license](https://img.shields.io/badge/license-MIT-21BB42)](LICENSE)
 
 </div>
@@ -34,7 +34,7 @@
   - [2.3 二、准入核验：把证书变成可判定的行](#23-二准入核验把证书变成可判定的行)
   - [2.4 三、报价试算：让数字有出处](#24-三报价试算让数字有出处)
   - [2.5 四、审批与回复：把对外口径收口](#25-四审批与回复把对外口径收口)
-  - [2.6 五、产品与证据：问一个产品就知道它的全部](#26-五产品与证据问一个产品就知道它的全部)
+  - [2.6 五、资质和历史成交价：问一个产品就知道它的全部](#26-五资质和历史成交价问一个产品就知道它的全部)
 - [三、界面一览](#三界面一览)
 - [四、一次真实询盘在系统里怎么走](#四一次真实询盘在系统里怎么走)
 - [五、技术方案与选型理由](#五技术方案与选型理由)
@@ -198,6 +198,10 @@ flowchart LR
 | 报价数字说不清来路 | 价格只从**受控价表**取，行业溢价只从**溢价规则**取，运费与汇率**单独登记并带来源与有效期**，全部在服务端计算 | `backend/core/pricing.py` |
 | 缺件不敢说 | 缺什么、缺谁提供、关闭条件是什么，都写成一句可执行的话，不藏在内部字段名里 | `readiness/`、`EvidenceCheck.next_step` |
 | 客户邮件里的数字被当成报价 | 销售发出的邮件里的价格与证号**只登记为「待核对陈述」**，不改写客户需求，也不进入报价 | `backend/core/claims.py` |
+| 待处理事项散在四个面板、按钮各不相同 | 需求、准入、邮件陈述与手工笔记**合并成一张待办清单**，统一为「勾选框 + 全选」，勾完自动移到末尾并收起 | `backend/core/todos.py`、`frontend/src/components/TodoList.tsx` |
+| 中英文技术资料对不上，改了没人知道差在哪 | 差异条目可点进**二级页面**，逐字段说明差在哪、怎么改，并可**一键改成中英一致** | `ProductViewSet.specifications/align/` |
+| 证书扫描件登记麻烦 | 上传 PDF 后先**读出文字层**，读不出再**交给视觉模型**读，字段回填后再确认归档 | `backend/core/ocr.py` |
+| 报价提醒看不出该找谁 | 每条黄色提醒都带**跳转目标**，点一下直接定位到对应的待办或表单字段 | `pricing.calculate_quote` 的 `blocker_targets` |
 
 <a id="22-一询盘单把邮件变成结构化需求"></a>
 
@@ -210,6 +214,10 @@ flowchart LR
 - **状态分四档**：待确认 / 已确认 / 已确认（事实）/ 缺附件。销售未逐项确认的字段**不会被用于试算**。
 - **方向识别**：销售发出的邮件不当作客户需求。邮件里的价格与证号只登记为待核对陈述。
 - **重复防护**：同一封邮件按内容指纹去重，重复粘贴不会重复建单。
+- **收件时间可改**：邮件实际收到的时刻可以手工订正，响应期限**按响应小时数自动顺延**，倒计时精确到秒。
+- **一张待办清单**：需求待确认、准入待核实、邮件待核对与手工新增的笔记，
+  全部落在同一张清单里，每条都是**一个勾选框**，卡片级还有**全选**；
+  勾完即算完成，自动移到列表末尾并收起，取消勾选可以撤回。
 
 <a id="23-二准入核验把证书变成可判定的行"></a>
 
@@ -284,16 +292,26 @@ flowchart LR
 - **缺件不写成「已附上」**，而是明确列出还差什么；正式报价回复必须挂在一个已批准且仍在有效期内的报价版本上。
 - **系统不代发邮件**：复制回邮箱后单独登记实际回复时间，登记后倒计时停止。
 
-<a id="26-五产品与证据问一个产品就知道它的全部"></a>
+<a id="26-五资质和历史成交价问一个产品就知道它的全部"></a>
 
-### 2.6 五、产品与证据：问一个产品就知道它的全部
+### 2.6 五、资质和历史成交价：问一个产品就知道它的全部
 
-以产品编码为主键，把规格、证书、检测报告、历史报价串起来，**都带出处**。
+以产品编码为主键，把规格、证书、检测报告、历史成交价串起来，**都带出处**。
+页面从上到下依次是 **证书报告 → 历史成交价 → 技术指标**，三张卡片都能**新增条目**。
 
-- **规格**：中英文技术资料按页解析为规格行，同一指标的中英行合并为一行，
+- **排版对齐**：五个牌号的表格**列宽与行高完全一致**（固定列宽 + 固定行高），
+  长内容截断并保留悬停全文，不再出现"这一屏宽、下一屏窄"的错位。
+- **技术指标**：中英文技术资料按页解析为规格行，同一指标的中英行合并为一行，
   给出「中英一致 / 中英有差异 / 仅有中文 / 仅有英文」四种状态，两侧都能跳回原件页。
-- **证书与报告**：每份资料的编号、厂址、有效期、核验状态一屏可见，剩余有效天数自动算。
+- **中英不一致点进去就能改**：差异条目可点击进入**二级页面**，逐字段列出
+  **差在哪、为什么是问题、怎么改**，并可**以英文为准**或**以中文为准**一键对齐，
+  对齐后状态立刻变成「中英一致」。二级页面同时贴出中英文原件页图像供比对。
+- **证书报告**：每份资料的编号、厂址、核验状态一屏可见；
+  有效期同时给出**「有效至 2027-10-12」**与**「还剩 287 天」**两种写法，
+  **有效期未注明的资料整行标黄并排在最前面**，核验状态可由人切换。
 - **原件预览**：证书与扫描件以**页面图像**呈现，不依赖文字层。
+- **上传即识别**：新增资料时上传 PDF，系统先读**文字层**；读不出的扫描件交给
+  **视觉模型**读，识别结果连同置信度回填到表单，人确认后再归档。
 - **历史成交价**：同牌号历史订单按可比条件筛选，给出样本数、中位数与范围，
   不可比的记录写明原因（年份不同 / 条款不同 / 成交价缺失），并明确「历史成交不能证明客户最高承受价」。
 - **知识库**：产品选型、认证解读、行业规则、销售答复口径、冲突案例与常见问题，每条带依据来源。
@@ -309,7 +327,7 @@ flowchart LR
 | ![登录](docs/screenshots/01-login.png) | ![工作台](docs/screenshots/02-workbench.png) |
 | 岗位快捷入口，点击即填入对应账号口令 | 四类待办卡片可直接跳转到处理位置，右侧常驻「准入边界」提示 |
 
-| 询盘与报价列表 | 询盘工作区 |
+| 询盘报价列表 | 询盘工作区 |
 |---|---|
 | ![询盘列表](docs/screenshots/03-inquiry-list.png) | ![询盘工作区](docs/screenshots/04-inquiry-workflow.png) |
 | 询盘编号、产品、准入核验、报价、负责人、响应期限一览 | 顶部一句话结论 + 「回邮件前还差这些」+ 12 张需求卡片 |
@@ -480,7 +498,7 @@ cd frontend; npm run build         # 生产构建，产物在 frontend/dist
 | `DATABASE_URL` | `postgres://...` 时切换到 PostgreSQL，留空使用 SQLite |
 | `SILICONFLOW_API_KEY` | 模型服务密钥，仅用于连接检查与后续能力接入 |
 | `SILICONFLOW_BASE_URL` | OpenAI 兼容接口地址，默认 `https://api.siliconflow.cn/v1` |
-| `SILICONFLOW_MODEL` | 模型名，默认 `Qwen/Qwen3-8B` |
+| `SILICONFLOW_MODEL` | 模型名，默认 `Qwen/Qwen3-8B`；证书识别会先试这个模型，不支持读图时自动换用视觉模型 |
 
 ---
 
@@ -488,7 +506,7 @@ cd frontend; npm run build         # 生产构建，产物在 frontend/dist
 
 ## 八、API 一览
 
-全部 **58 个业务接口**以 `/api/v1/` 为前缀，除 `session/`、`logout/`、`company/` 外均要求登录。
+全部 **64 个业务接口**以 `/api/v1/` 为前缀，除 `session/`、`logout/`、`company/` 外均要求登录。
 同源 Session 认证，写操作需带 `X-CSRFToken`。
 
 **会话与工作台**
@@ -502,13 +520,18 @@ cd frontend; npm run build         # 生产构建，产物在 frontend/dist
 | `GET` | `/ai/status/` | 模型服务配置状态 |
 | `POST` | `/ai/check/` | 无业务信息的短请求连通性检查 |
 
-**询盘与报价**（`/inquiries/{id}/…`）
+**询盘报价**（`/inquiries/{id}/…`）
 
 | 方法 | 动作 | 说明 |
 |---|---|---|
 | `POST` | `messages/` | 追加邮件并重新抽取需求 |
 | `POST` | `requirement/` | 校正或确认单个需求字段 |
 | `POST` | `confirm_requirements/` | 一键确认可确认项 |
+| `POST` | `received_at/` | 订正邮件收到时间，响应期限自动顺延 |
+| `GET` `POST` | `todos/` | 统一待办清单；新增一条待办 |
+| `POST` | `todos/{id}/complete/` | 勾选完成待办，并执行它代表的那件事 |
+| `POST` | `todos/{id}/reopen/` | 撤销完成，退回待处理 |
+| `DELETE` | `todos/{id}/` | 删除手工新增的待办 |
 | `POST` | `verify/` | 触发准入核验 |
 | `POST` | `check_decision/` | 登记准入核验结论 |
 | `POST` | `claim_decision/` | 登记邮件陈述核对结论 |
@@ -536,11 +559,14 @@ cd frontend; npm run build         # 生产构建，产物在 frontend/dist
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/products/{code}/evidence/` | 牌号关联的全部证据 |
-| `GET` | `/products/{code}/specifications/` | 中英规格对比 |
-| `GET` | `/products/{code}/price_history/` | 同牌号历史成交价、可比性与出处 |
+| `GET` `POST` | `/products/{code}/specifications/` | 中英规格对比；新增一条技术指标 |
+| `GET` | `/products/{code}/specifications/{spec_id}/` | 某条指标的二级页面：逐字段说明差异 |
+| `POST` | `/products/{code}/specifications/{spec_id}/align/` | 以某一版为准，把两版改成一致 |
+| `GET` `POST` | `/products/{code}/price_history/` | 同牌号历史成交价、可比性与出处；新增一条成交记录 |
 | `GET` | `/evidence/{id}/preview/` | 原文页面图像 |
 | `POST` | `/evidence/{id}/mark_reviewed/` | 登记归档复核 |
 | `POST` | `/evidence/archive/` | 上传并归档原件（按指纹去重） |
+| `POST` | `/evidence/parse/` | 识别证书原件（文字层优先，扫描件走视觉模型） |
 | `GET` | `/customers/{id}/profile/` | 客户档案、历史与订单 |
 | `GET` `POST` | `/knowledge/` | 知识库查询与新增 |
 | `POST` | `/knowledge/{id}/publish/` | 审核后发布 |
@@ -563,7 +589,7 @@ cd frontend; npm run build         # 生产构建，产物在 frontend/dist
 ## 九、测试
 
 ```powershell
-# 后端单元测试（33 项）+ 端到端场景核对（74 项）+ 前端生产构建
+# 后端单元测试（58 项）+ 端到端场景核对（74 项）+ 前端生产构建
 ./scripts/test.ps1
 
 # 只跑端到端场景核对
@@ -574,8 +600,9 @@ python manage.py run_scenario
 python manage.py test core.tests
 ```
 
-**单元与接口测试**（33 项）覆盖需求抽取与邮件方向识别、重复消息幂等、价格档位边界与区间跨档、
-汇率公式、审批权限、需求变更导致报价失效、资料打包范围与路径越界防护、业务编号生成、证书有效期暴露等。
+**单元与接口测试**（58 项）覆盖需求抽取与邮件方向识别、重复消息幂等、价格档位边界与区间跨档、
+汇率公式、审批权限、需求变更导致报价失效、资料打包范围与路径越界防护、业务编号生成、证书有效期暴露，
+以及统一待办的增删改与勾选语义、中英文规格对齐、证书识别与条目新增等新增能力。
 
 **端到端场景核对**（74 项）以仓库内的企业资料驱动两条真实业务路径：
 
@@ -651,6 +678,8 @@ market-access-evidence-chain-and-inquiry-to-quote/
 │   │   ├── certificates.py      # 证书解析器（GRS / ISCC / ISO / LCA / OEKO-TEX）
 │   │   ├── documents.py         # PDF 文本层、页面渲染与表格定位
 │   │   ├── specs.py             # 规格表解析与中英对比
+│   │   ├── todos.py             # 统一待办清单：一套勾选管住所有待处理事项
+│   │   ├── ocr.py               # 证书识别：文字层优先，扫描件走视觉模型
 │   │   ├── references.py        # 询盘与报价的业务编号生成
 │   │   ├── enterprise_data.py   # 企业身份、厂址、知识库与扫描件登记的读取
 │   │   ├── scenario.py          # 端到端场景核对：两条真实业务路径
@@ -665,8 +694,10 @@ market-access-evidence-chain-and-inquiry-to-quote/
 │   │   ├── api.ts               # 请求封装、CSRF 与错误归一
 │   │   ├── format.ts            # 字段字典、状态字典与格式化
 │   │   ├── pages/               # 工作台、询盘、报价审批、产品证据、客户、系统管理
-│   │   ├── components/          # 响应期限倒计时等通用组件
-│   │   └── app.css
+│   │   ├── components/          # 统一待办清单、响应期限倒计时等通用组件
+│   │   ├── app.css              # 设计系统：颜色、间距、字号与表格基线
+│   │   ├── catalog.css          # 资质和历史成交价页
+│   │   └── workflow.css         # 询盘工作区
 │   ├── vite.config.ts
 │   └── package.json
 ├── docs/                        # 需求与验收、数据与合规说明、开发交接

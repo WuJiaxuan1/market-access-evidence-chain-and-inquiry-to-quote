@@ -11,6 +11,7 @@
 
 # 运行期生成物
 backend/data.sqlite3
+backend/private-storage/
 *.sqlite3
 *.db
 *.dump
