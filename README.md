@@ -454,11 +454,24 @@ flowchart TB
 # 1. 安装依赖（创建 .venv，安装 Python 与前端依赖）
 ./scripts/setup.ps1
 
-# 2. 迁移数据库、导入企业资料并启动前后端
+# 2. 迁移数据库并启动前后端
 ./scripts/start.ps1
 ```
 
 启动后访问 `http://127.0.0.1:5173`，后端服务在 `http://127.0.0.1:8000`。
+
+**仓库里已经带了一份脱敏业务库 `backend/data.sqlite3`**：拉下代码即可直接运行，
+里面是五个牌号的资料、证书与检测报告、价表档位、13 个客户与 36 笔历史成交，
+以及客户 A 的完整询盘（6 封邮件、21 项需求、11 条待核对陈述、8 项准入核验与 41 条待办）。
+不需要再导入资料。
+
+若要重建这份库（例如改动了 `source-materials/`）：
+
+```powershell
+cd backend
+python manage.py flush --noinput      # 清空现有数据
+python manage.py import_materials      # 按受控资料重新导入
+```
 
 首次使用需创建本机账号（`start.ps1` 不含此步骤，避免每次启动都重置口令）：
 
@@ -468,6 +481,8 @@ python manage.py create_local_admin
 ```
 
 该命令创建销售业务员与销售经理两个账号，随机口令写入 `.work/local-access.txt`（已在版本控制之外）。
+**注意**：随库发布的账号口令哈希也在库里，因此这两个账号只能用于本机演示，
+正式部署前请改用 `createsuperuser` 或 `DATABASE_URL` 指向的独立数据库。
 登录页提供角色按钮，点击即可填入对应账号口令。
 
 常用单步命令：
@@ -652,7 +667,13 @@ python manage.py test core.tests
 企业身份、产品目录、厂址、证书适用范围叙述等事实统一放在 `_extracted/enterprise-data.json`，
 由 `backend/core/enterprise_data.py` 读取——**规则层与界面不写死任何具体企业的内容**，同一套代码可接入其他企业的资料。
 
-**不随仓库发布**的三类文件：`backend/.env`（模型服务密钥）、`backend/data.sqlite3`（运行期导入产物）、`.work/local-access.txt`（本机账号口令）。
+**随仓库一同发布**的还有 `backend/data.sqlite3`：由上述资料导入而来的脱敏业务库，
+让拉下代码的人不必再导入资料就能直接跑起来看到完整数据。
+
+**不随仓库发布**的两类文件：`backend/.env`（模型服务密钥）、
+`.work/local-access.txt`（本机账号口令）。库内的两个演示账号
+（`local-sales` / `local-manager`）口令哈希随之发布，**仅可用于本机演示**，
+正式部署前请改用独立数据库。
 
 ---
 
@@ -686,6 +707,7 @@ market-access-evidence-chain-and-inquiry-to-quote/
 │   │   ├── management/commands/ # import_materials、run_scenario、create_local_admin
 │   │   └── tests.py             # 单元与接口测试
 │   ├── fixtures/                # 企业数据模板与填写说明
+│   ├── data.sqlite3            # 随仓库发布的脱敏业务库（拉下来即可运行）
 │   ├── requirements.txt
 │   └── .env.example
 ├── frontend/
