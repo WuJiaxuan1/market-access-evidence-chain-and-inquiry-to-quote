@@ -1,0 +1,44 @@
+{
+  "_说明": [
+    "把本文件复制到受控资料目录 source-materials/data/_extracted/enterprise-data.json，",
+    "再把从受控原始资料中读出的企业事实填进下面的三个数组。",
+    "受控资料目录不进入版本控制，因此这些企业事实不会随代码公开。",
+    "文件缺失时导入器不会中断，只会把知识库、厂址和扫描件登记留空并给出提示。"
+  ],
+  "sites": [
+    {
+      "name": "厂址名称",
+      "address": "厂址完整地址",
+      "role": "厂址角色"
+    }
+  ],
+  "knowledge": [
+    {
+      "slug": "小写连字符标识",
+      "title": "知识标题",
+      "category": "知识分类",
+      "codes": [],
+      "body": "知识正文",
+      "refs": "依据来源"
+    }
+  ],
+  "iso_certificates": [
+    {
+      "title": "证书标题",
+      "document_number": "证书编号",
+      "issuer": "发证机构",
+      "standard": "执行标准",
+      "pages": "页码范围",
+      "valid_from": "2026-01-01",
+      "valid_to": "2029-01-01",
+      "site": "厂址名称",
+      "product_codes": [],
+      "scope": "认证范围",
+      "limitations": "限制说明",
+      "scope_detail": "范围条目描述"
+    }
+  ],
+  "thread": {
+    "first_received_at": "2026-01-01T09:00:00"
+  }
+}
