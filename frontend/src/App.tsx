@@ -11,6 +11,7 @@ import EvidenceCatalog from './pages/EvidenceCatalog'
 import Inquiries from './pages/Inquiries'
 import NewInquiry from './pages/NewInquiry'
 import Settings from './pages/Settings'
+import SpecificationDetail from './pages/SpecificationDetail'
 import InquiryWorkflow from './pages/InquiryWorkflow'
 import './app.css'
 
@@ -89,11 +90,13 @@ function Shell({ children }: { children: React.ReactNode }) {
   const links: [string, string, any][] = [
     ['工作台', '/', LayoutDashboard],
     ...(isManager ? [['待审报价', '/approvals', FileCheck2] as [string, string, any]] : []),
-    ['询盘与报价', '/inquiries', Clipboard],
-    ['产品与证据', '/products', Package],
+    ['询盘报价', '/inquiries', Clipboard],
+    ['资质和历史成交价', '/products', Package],
     ['客户与订单', '/customers', Users],
     ...(isManager ? [['系统管理', '/settings', ListFilter] as [string, string, any]] : []),
   ]
+  /* A section stays highlighted while the user is inside it, not only on its own index page. */
+  const isActive = (to: string) => location.pathname === to || location.pathname.startsWith(to + '/')
   const overdue = (dashboard?.urgent || []).filter((item: any) => item.late)
   const pending = (dashboard?.urgent || []).filter((item: any) => item.pending_approval > 0)
   const notices: any[] = dashboard?.notices || []
@@ -130,7 +133,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <nav>
           {links.map(([label, to, Icon]) => (
-            <Link key={to} to={to} className={location.pathname === to ? 'nav-link active' : 'nav-link'}>
+            <Link key={to} to={to} className={isActive(to) ? 'nav-link active' : 'nav-link'}>
               <Icon size={20} />
               <span>{label}</span>
             </Link>
@@ -180,6 +183,7 @@ export default function App() {
       <Route path="/inquiries/new" element={<Shell><NewInquiry /></Shell>} />
       <Route path="/inquiries/:id" element={<Shell><InquiryWorkflow /></Shell>} />
       <Route path="/products" element={<Shell><EvidenceCatalog /></Shell>} />
+      <Route path="/products/:code/specifications/:specId" element={<Shell><SpecificationDetail /></Shell>} />
       <Route path="/customers" element={<Shell><Customers /></Shell>} />
       <Route path="/customers/:id" element={<Shell><CustomerDetail /></Shell>} />
       <Route path="/settings" element={<Shell><Settings /></Shell>} />

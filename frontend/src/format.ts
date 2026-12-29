@@ -64,6 +64,26 @@ export const QUOTE_PENDING_FLAGS = ['特殊折扣', '信用额度', '账期', '�
 
 export const EXPIRY_WARNING_DAYS = 90
 
+export const specStatusLabels: Record<string, string> = {
+  一致: '中英一致',
+  差异: '中英有差异',
+  单边: '仅有单边',
+}
+
+export const specFieldLabels: Record<string, string> = {
+  item: '项目',
+  unit: '单位',
+  standard: '产品指标',
+  test_method: '检测方法',
+}
+
+export const todoKindLabels: Record<string, string> = {
+  需求: '需求',
+  准入: '准入',
+  邮件: '邮件',
+  待办: '待办',
+}
+
 export function isConfirmed(status?: string) {
   return status === 'confirmed' || status === 'confirmed_fact'
 }

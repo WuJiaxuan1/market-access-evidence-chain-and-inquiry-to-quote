@@ -46,6 +46,10 @@ export function post<T = any>(path: string, body: any = {}): Promise<T> {
   return request(path, { method: 'POST', body: JSON.stringify(body) })
 }
 
+export function upload<T = any>(path: string, body: FormData): Promise<T> {
+  return request(path, { method: 'POST', body })
+}
+
 export async function download(path: string, filename: string) {
   const blob: Blob = await request(path)
   const url = URL.createObjectURL(blob)

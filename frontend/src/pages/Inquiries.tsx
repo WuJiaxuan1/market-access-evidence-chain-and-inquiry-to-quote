@@ -14,7 +14,7 @@ export default function Inquiries() {
   return (
     <>
       <div className="page-heading">
-        <h1>询盘与报价</h1>
+        <h1>询盘报价</h1>
         <Link className="button primary" to="/inquiries/new"><Plus size={18} />新建询盘</Link>
       </div>
       <section className="panel">

@@ -27,7 +27,7 @@ export default function NewInquiry() {
     <>
       <div className="page-heading">
         <div>
-          <div className="back-link"><Link to="/inquiries">询盘与报价</Link><span>/</span>新建</div>
+          <div className="back-link"><Link to="/inquiries">询盘报价</Link><span>/</span>新建</div>
           <h1>新建询盘</h1>
         </div>
         <button className="button primary" onClick={() => create.mutate()} disabled={!body.trim() || create.isPending}><Plus size={18} />创建询盘</button>

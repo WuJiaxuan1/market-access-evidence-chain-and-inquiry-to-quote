@@ -1,0 +1,59 @@
+/* 询盘工作区 —— 统一待办、报价表单、提醒跳转 */
+
+/* ---------- 统一待办列表 ---------- */
+.heading-actions .text-link { margin-left: 0; }
+.todo-list { display: block; }
+.todo-item { border-bottom: 1px solid #eef1f5; }
+.todo-row { display: flex; align-items: flex-start; gap: 14px; padding: 16px 20px; }
+.todo-row strong { display: block; font-size: 16px; }
+.todo-row small { display: block; font-size: 14px; color: var(--muted); margin-top: 4px; }
+.todo-check { flex: 0 0 24px; width: 24px; display: flex; align-items: center; height: 30px; }
+.todo-check input { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+.todo-check input:disabled { cursor: default; opacity: .55; }
+.todo-row .todo-tag { flex: 0 0 104px; width: 104px; justify-content: flex-start; }
+.todo-row > div.todo-body { flex: 1; min-width: 0; }
+.todo-item.done { opacity: .6; }
+.todo-item.done .todo-row strong { text-decoration: line-through; }
+.todo-popover { position: relative; z-index: 22; }
+.todo-popover strong { font-size: 16px; }
+.todo-done { padding: 12px 20px 16px; }
+.todo-fold-toggle { margin-left: 0; font-size: 15px; }
+.todo-done-body { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.todo-done-body .todo-item:last-child { border-bottom: 0; }
+.todo-add-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid #edf0f4; }
+.todo-add-input { flex: 1 1 260px; max-width: 460px; }
+.todo-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 20px; border-bottom: 1px solid #edf0f4; }
+.todo-toolbar .text-link { margin-left: 0; }
+
+/* ---------- 邮件收件时间 ---------- */
+.received-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 0 20px 16px; }
+.received-row .field-label { flex: 0 0 260px; }
+.received-row .hint { padding: 0; flex: 1; min-width: 180px; }
+
+/* ---------- 提醒条目跳转 ---------- */
+.blocker-link { width: 100%; border: 0; text-align: left; font-family: inherit; cursor: pointer; }
+.blocker-link:hover { box-shadow: inset 0 0 0 1px var(--warn); }
+.blocker-link .blocker-text { flex: 1; min-width: 0; }
+.blocker-link .blocker-chevron { margin-top: 0; align-self: center; flex: none; }
+@keyframes workflow-flash {
+  0% { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
+  100% { background: transparent; box-shadow: inset 0 0 0 1px transparent; }
+}
+.flash { animation: workflow-flash 1.6s ease-out; }
+
+/* ---------- 报价表单 ---------- */
+.quote-form-actions { align-self: end; }
+.quote-form-actions .button { width: 100%; }
+.quote-flags-card { margin: 0 20px 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfd; }
+.quote-flags-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.quote-flags-head h3 { font-size: 17px; font-weight: 620; }
+.quote-flags-head span { font-size: 15px; color: var(--muted); }
+.quote-flag-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+
+@media (max-width: 1280px) {
+  .quote-flag-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .quote-flag-grid { grid-template-columns: 1fr; }
+  .todo-add-input { flex: 1 1 100%; max-width: none; }
+}
