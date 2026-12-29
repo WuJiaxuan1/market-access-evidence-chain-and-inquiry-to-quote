@@ -10,12 +10,14 @@
 .dsh/
 
 # 运行期生成物
-backend/data.sqlite3
 backend/private-storage/
 *.sqlite3
 *.db
 *.dump
 *.log
+
+# 随仓库发布的脱敏业务库：拉下来即可直接运行，无需再导入资料。
+!backend/data.sqlite3
 
 # 其他私有输入与本地产出
 course-materials/
