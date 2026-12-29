@@ -1,0 +1,398 @@
+/* 产品规格 / 证书报告 / 历史成交价 —— 资质和历史成交价页 */
+
+/* ===================== 1. 统一列宽与行高 ===================== */
+/* 五个产品（WT001/WT002/WT100/WT200/WT201）共用同一套 colgroup 与行高，
+   避免 table-layout:auto 让每张表的列宽和行距各不相同。 */
+.cat-table {
+  table-layout: fixed;
+}
+.cat-table th,
+.cat-table td {
+  vertical-align: middle;
+}
+.cat-table th {
+  padding: 0 18px;
+}
+.cat-table td {
+  padding: 0 18px;
+  min-width: 0;
+}
+/* 单元格内容统一裁切到固定高度，长文本不再撑高行 */
+.cell-clip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.cell-clip small {
+  margin-top: 0;
+}
+/* 标签与下拉框不要被 flex 拉伸成整格宽 */
+.cell-clip > .tag,
+.cell-clip > .cat-select {
+  align-self: flex-start;
+}
+.clip-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 技术指标：6 列固定占比 ---- */
+.spec-table td {
+  height: 76px;
+}
+.spec-table .cell-clip {
+  height: 76px;
+}
+.spec-table .col-item {
+  width: 23%;
+}
+.spec-table .col-unit {
+  width: 10%;
+}
+.spec-table .col-standard {
+  width: 21%;
+}
+.spec-table .col-method {
+  width: 21%;
+}
+.spec-table .col-status {
+  width: 12%;
+}
+.spec-table .col-page {
+  width: 13%;
+}
+.spec-table tbody tr {
+  cursor: default;
+}
+.spec-table tbody tr.diff-row {
+  cursor: pointer;
+}
+.spec-table tbody tr.diff-row:hover,
+.spec-table tbody tr.diff-row:focus-within {
+  background: var(--brand-soft);
+}
+
+.spec-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tag-link {
+  text-decoration: none;
+}
+a.tag-link:hover {
+  text-decoration: underline;
+}
+.diff-count {
+  color: var(--danger);
+  font-weight: 600;
+}
+.row-chevron {
+  color: var(--danger);
+  flex: none;
+}
+
+/* ---- 证书报告：6 列固定占比 ---- */
+.cert-table td {
+  height: 84px;
+}
+.cert-table .cell-clip {
+  height: 84px;
+}
+.cert-table .col-title {
+  width: 24%;
+}
+.cert-table .col-number {
+  width: 15%;
+}
+.cert-table .col-site {
+  width: 13%;
+}
+.cert-table .col-validity {
+  width: 22%;
+}
+.cert-table .col-review {
+  width: 14%;
+}
+.cert-table .col-page {
+  width: 12%;
+}
+/* 有效期未注明的行整体标黄，并排在最前 */
+.cert-table tbody tr.no-validity {
+  background: var(--warn-soft);
+}
+.cert-table tbody tr.no-validity:hover {
+  background: var(--warn-soft);
+}
+
+.validity {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.validity-date {
+  font-size: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cat-select {
+  height: 32px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 8px;
+  background: #fff;
+  font-size: 14px;
+  color: var(--ink);
+}
+.cat-select:focus {
+  outline: 2px solid #8fc4ba;
+  outline-offset: 1px;
+}
+.cat-select.is-pending {
+  color: var(--warn);
+}
+.cat-select.is-reviewed {
+  color: var(--ok);
+}
+.page-links {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.page-links .text-link {
+  margin-left: 0;
+  font-size: 14px;
+}
+
+/* ---- 历史成交价：8 列固定占比，行高与其它卡一致 ---- */
+.price-table td {
+  height: 56px;
+}
+.price-table .cell-clip {
+  height: 56px;
+}
+.price-table .col-order {
+  width: 16%;
+}
+.price-table .col-date {
+  width: 12%;
+}
+.price-table .col-customer {
+  width: 14%;
+}
+.price-table .col-tons {
+  width: 11%;
+}
+.price-table .col-price {
+  width: 15%;
+}
+.price-table .col-term {
+  width: 10%;
+}
+.price-table .col-comparable {
+  width: 12%;
+}
+.price-table .col-source {
+  width: 10%;
+}
+
+/* ===================== 2. 添加对话框 ===================== */
+.dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 20px 20px;
+}
+.ocr-dialog {
+  width: min(1180px, 96vw);
+}
+.ocr-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px 20px 4px;
+  align-items: start;
+}
+.ocr-pages {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  max-height: 62vh;
+  overflow: auto;
+  padding-right: 4px;
+}
+.ocr-pages h3,
+.source-col h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0;
+}
+.ocr-pages img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ocr-form {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.field-label-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.field-label-text .tag {
+  height: 24px;
+  font-size: 13px;
+}
+.ocr-form .field-label {
+  margin: 0;
+}
+.ocr-form .field-label textarea {
+  min-height: 76px;
+}
+.ocr-hint {
+  margin: 0;
+}
+
+/* ===================== 3. 技术指标二级页面 ===================== */
+.spec-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.diff-table {
+  table-layout: fixed;
+}
+.diff-table th,
+.diff-table td {
+  vertical-align: middle;
+}
+.diff-table th {
+  padding: 0 18px;
+}
+.diff-table td {
+  padding: 14px 18px;
+  min-width: 0;
+}
+.diff-table .col-field {
+  width: 14%;
+}
+.diff-table .col-zh {
+  width: 30%;
+}
+.diff-table .col-en {
+  width: 30%;
+}
+.diff-table .col-actions {
+  width: 26%;
+}
+.diff-table tbody tr.diff-row td {
+  background: var(--warn-soft);
+}
+.diff-table tbody tr.diff-row td.diff-cell {
+  box-shadow: inset 3px 0 0 var(--warn);
+  overflow-wrap: anywhere;
+}
+.diff-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.diff-actions {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.diff-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 20px 18px;
+  display: grid;
+  gap: 12px;
+}
+.diff-item {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfd;
+}
+.diff-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.diff-item p {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.65;
+}
+.diff-suggestion {
+  color: var(--warn);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.diff-suggestion svg {
+  flex: none;
+  margin-top: 4px;
+}
+.empty-state.with-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+.source-col {
+  min-width: 0;
+}
+.source-col h3 {
+  margin: 0 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-pages {
+  display: grid;
+  gap: 12px;
+  max-height: 620px;
+  overflow: auto;
+  padding-right: 4px;
+}
+.source-pages img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+@media (max-width: 1024px) {
+  .ocr-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .source-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
