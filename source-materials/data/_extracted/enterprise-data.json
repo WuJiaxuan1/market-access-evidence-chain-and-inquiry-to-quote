@@ -1,0 +1,361 @@
+{
+  "sites": [
+    {
+      "name": "南京",
+      "address": "江苏省南京市江北新区新锦湖路 3-1 号中丹生态生命科学产业园 A 座",
+      "role": "总部与贸易"
+    },
+    {
+      "name": "张家港",
+      "address": "江苏省张家港市德积街道长江东路南侧 1 号楼",
+      "role": "聚合生产基地"
+    },
+    {
+      "name": "河北邢台",
+      "address": "河北省邢台市宁晋县大曹庄工业区晶怡路 88 号",
+      "role": "解聚与特种化学品生产基地"
+    }
+  ],
+  "knowledge": [
+    {
+      "slug": "product-selection-bright",
+      "title": "客户只说大有光时列两个候选并追问",
+      "category": "产品选型",
+      "codes": [
+        "WT200",
+        "WT201"
+      ],
+      "body": "大有光切片有 WT200 与 WT201 两个牌号，技术指标不同。客户只说大有光时两个牌号都列为候选，并向客户追问具体技术要求或用途，不能凭名称替客户选定。",
+      "refs": "WT200、WT201 产品技术资料"
+    },
+    {
+      "slug": "grs-rcs-scope",
+      "title": "GRS 与 RCS 的范围区别",
+      "category": "认证解读",
+      "codes": [
+        "WT001",
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "body": "范围证书 CU1462335MUL-2026-00082223 第 2 页：切片 PD0085 属于 RCS 100，GRS 只覆盖加工后消费后 PTA 粉末。客户要 GRS 切片时不能用 RCS 100 或企业持证事实代替。交付批次须凭有效交易证书 TC 证明。第 3 页张家港独立分包商资质 2027-01-26 到期，早于主证 2027-08-10。",
+      "refs": "CU1462335MUL-2026-00082223 第 2、3 页"
+    },
+    {
+      "slug": "iscc-output-matching",
+      "title": "ISCC PLUS 按产出范围匹配",
+      "category": "认证解读",
+      "codes": [
+        "WT001",
+        "WT002",
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "body": "31758126（张家港）投入 PTA 与乙二醇、产出 PET，适用于切片；31936126（河北邢台）投入 PET、产出 PTA 与乙二醇，适用于单体。按产出范围推荐，不因关键词重叠混用。本单厂址须确认后再选定证书。文件名尾字母不是证号。",
+      "refs": "31758126、31936126 第 2 页"
+    },
+    {
+      "slug": "oeko-tex-scope",
+      "title": "生态护照覆盖范围与限制",
+      "category": "认证解读",
+      "codes": [
+        "WT001",
+        "WT002",
+        "WT100"
+      ],
+      "body": "生态护照 SH150 279828 第 2 页列 MEG、PTA、全消光与半消光切片，切片带 Antimony 限制：用于 OEKO-TEX STANDARD 100 等认证纺织品时须再次检测。大有光切片未见明确覆盖。",
+      "refs": "SH150 279828 第 2 页"
+    },
+    {
+      "slug": "lca-scope",
+      "title": "生命周期评价声明的适用范围",
+      "category": "认证解读",
+      "codes": [
+        "WT001",
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "body": "CN26/000703 覆盖张家港 r-PET 切片，2.38 kg CO₂ eq./kg，未指名具体牌号。CN26/000103 覆盖邢台 r-PTA，1.522 kg CO₂ eq./kg，绿色电力为第一方声明，SGS 未能独立证实。声明不设固定到期日；结果变化超过 10% 须由 SGS 重新评审。",
+      "refs": "CN26/000703、CN26/000103"
+    },
+    {
+      "slug": "iso-certificates",
+      "title": "管理体系证书为两张",
+      "category": "认证解读",
+      "codes": [
+        "WT001",
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "body": "ISO 扫描件包含两张证书：ISO 9001:2015（05126Q04346R001）与 ISO 45001:2018（05126S02505R001），有效期 2026-09-11 至 2029-09-10，认证范围注明生产为外包。往来邮件中出现的其他编号须对照原件核对。",
+      "refs": "ISO 扫描件第 1–4 页"
+    },
+    {
+      "slug": "industry-premium",
+      "title": "行业溢价规则",
+      "category": "行业规则",
+      "codes": [],
+      "body": "标准售价表登记的行业溢价：纺织业 0、化工 10%、食品包装 15%–20%、化妆品包装 30%–45%、工程塑料 0%–5%。汽车轮胎、食品饮料、服装品牌在价表中没有规则，须确认映射，不能按零溢价处理。行业溢价与客户溢价是同一基础价上的两种参考，不可相加。",
+      "refs": "标准售价·客户行业"
+    },
+    {
+      "slug": "reply-grs-chips",
+      "title": "客户要 GRS 切片时的答复口径",
+      "category": "销售答复",
+      "codes": [
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "body": "如实说明证书范围内切片属于 RCS 100、GRS 覆盖 PTA 粉末。能否提供 GRS 切片由认证负责人确认；客户品牌是否接受 RCS 100 须取得书面确认。阶段性回复可以先说明已确认的事实与待确认事项，不得承诺价格、资质或交期。",
+      "refs": "CU1462335MUL-2026-00082223 第 2 页"
+    },
+    {
+      "slug": "conflict-wt201-tds",
+      "title": "WT201 英文资料标题写成 WT200",
+      "category": "冲突案例",
+      "codes": [
+        "WT201"
+      ],
+      "body": "WT201 英文技术资料的参数表标题写为 WT200，指标数值与中文原件一致。以中文原件为准，英文差异对外使用前须由负责人确认。",
+      "refs": "WT201 中文与英文产品技术资料"
+    },
+    {
+      "slug": "conflict-iso-number",
+      "title": "邮件中的 ISO 证号与归档不一致",
+      "category": "冲突案例",
+      "codes": [],
+      "body": "往来邮件中写的 ISO 证号与归档扫描件的证号不一致。归档原件为 05126Q04346R001（9001）与 05126S02505R001（45001）。对外引用前须由认证负责人对照原件核对。",
+      "refs": "ISO 扫描件"
+    },
+    {
+      "slug": "faq-price-table",
+      "title": "价表使用规则",
+      "category": "常见问题",
+      "codes": [],
+      "body": "按适用年份、产品和已确认的月采购量匹配左闭右开档位。2027 年价表须经理确认生效后才能出价。WT201 与 WT002 需询价确认。WT001 采购量 1 与低于 100 吨档重叠，限制自动采用。2030 年 1 元/千克为异常值，限制自动采用。",
+      "refs": "标准售价"
+    },
+    {
+      "slug": "faq-monthly-range",
+      "title": "月采购量为区间时不能选档",
+      "category": "常见问题",
+      "codes": [],
+      "body": "客户给出月采购量区间且跨档时，并列条件报价，不得擅自选低价档。区间未确认前不能形成正式总价，也不能送审。",
+      "refs": "标准售价"
+    }
+  ],
+  "iso_certificates": [
+    {
+      "title": "质量管理体系证书",
+      "document_number": "05126Q04346R001",
+      "issuer": "挪亚检测认证集团有限公司",
+      "standard": "ISO 9001:2015",
+      "pages": "1-2",
+      "valid_from": "2026-09-11",
+      "valid_to": "2029-09-10",
+      "site": "南京",
+      "product_codes": [
+        "WT001",
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "scope": "酶法再生对苯二甲酸（PTA）的研发，酶法再生对苯二甲酸（PTA）和聚酯切片（PET）的生产（外包）及销售（除危化品）。",
+      "limitations": "生产为外包；认证范围以证书正文为准。扫描原件无文字层，登记内容由人工核对原页录入，须由认证负责人复核。",
+      "scope_detail": "PTA 与聚酯切片（PET）"
+    },
+    {
+      "title": "职业健康安全管理体系证书",
+      "document_number": "05126S02505R001",
+      "issuer": "挪亚检测认证集团有限公司",
+      "standard": "ISO 45001:2018",
+      "pages": "3-4",
+      "valid_from": "2026-09-11",
+      "valid_to": "2029-09-10",
+      "site": "南京",
+      "product_codes": [
+        "WT001",
+        "WT100",
+        "WT200",
+        "WT201"
+      ],
+      "scope": "酶法再生对苯二甲酸（PTA）的研发，酶法再生对苯二甲酸（PTA）和聚酯切片（PET）的生产（外包）及销售（除危化品）。",
+      "limitations": "生产为外包；认证范围以证书正文为准。扫描原件无文字层，登记内容由人工核对原页录入，须由认证负责人复核。",
+      "scope_detail": "PTA 与聚酯切片（PET）"
+    }
+  ],
+  "thread": {
+    "first_received_at": "2026-12-29T04:30:00"
+  },
+  "company": {
+    "name": "塑新科技",
+    "tagline": "市场与销售",
+    "seller_legal_name": "南京塑新科技有限公司",
+    "signature_zh": "塑新科技 销售团队",
+    "signature_en": "Suxin Sales Team",
+    "outbound_markers": [
+      "suxin sales team",
+      "塑新 →",
+      "塑新->",
+      "塑新 ->",
+      "塑新 ->"
+    ],
+    "name_aliases": [
+      "suxin",
+      "塑新"
+    ]
+  },
+  "products": [
+    {
+      "code": "WT001",
+      "name": "r-PTA",
+      "family": "单体",
+      "description": "酶法再生对苯二甲酸",
+      "materials": [
+        "PTA"
+      ],
+      "certificate_keywords": [
+        "PTA",
+        "TEREPHTHALIC",
+        "对苯二甲酸"
+      ],
+      "manual_quote": false
+    },
+    {
+      "code": "WT002",
+      "name": "r-EG",
+      "family": "单体",
+      "description": "酶法再生乙二醇",
+      "materials": [
+        "GLYCOL"
+      ],
+      "certificate_keywords": [
+        "MEG",
+        "GLYCOL",
+        "乙二醇"
+      ],
+      "manual_quote": true
+    },
+    {
+      "code": "WT100",
+      "name": "半消光 r-PET",
+      "family": "再生切片",
+      "description": "酶法再生半消光 PET 切片",
+      "materials": [
+        "PET"
+      ],
+      "certificate_keywords": [
+        "SEMI-DULL",
+        "半消光"
+      ],
+      "manual_quote": false
+    },
+    {
+      "code": "WT200",
+      "name": "大有光 r-PET",
+      "family": "再生切片",
+      "description": "酶法再生大有光 PET 切片",
+      "materials": [
+        "PET"
+      ],
+      "certificate_keywords": [],
+      "manual_quote": false
+    },
+    {
+      "code": "WT201",
+      "name": "大有光 r-PET",
+      "family": "再生切片",
+      "description": "酶法再生大有光 PET 切片",
+      "materials": [
+        "PET"
+      ],
+      "certificate_keywords": [],
+      "manual_quote": true
+    }
+  ],
+  "missing_documents": {
+    "REACH SVHC": [
+      "客户要 REACH SVHC 声明，资料库里没有",
+      "确认能否提供正式声明并归档",
+      "认证负责人"
+    ],
+    "COA": [
+      "客户要批次 COA，资料库里没有",
+      "按交付批次提供 COA",
+      "质量负责人"
+    ],
+    "色度数据": [
+      "客户要实测色度数据，资料库里没有",
+      "提供实测色度数据",
+      "质量负责人"
+    ],
+    "三批样品测试数据": [
+      "客户要三批样品的测试数据，资料库里没有",
+      "补齐三批样品测试数据",
+      "质量负责人"
+    ]
+  },
+  "industry_aliases": {
+    "纺织": "纺织业",
+    "纺织行业": "纺织业",
+    "服装": "服装品牌",
+    "服装纺织": "服装品牌"
+  },
+  "industry_names": {
+    "纺织业": "纺织业",
+    "化工": "化工",
+    "食品包装": "食品包装",
+    "化妆品包装": "化妆品包装",
+    "工程塑料": "工程塑料"
+  },
+  "unmapped_industries": [
+    "汽车轮胎",
+    "食品饮料",
+    "服装品牌"
+  ],
+  "site_aliases": {
+    "Zhangjiagang": "张家港",
+    "Xingtai": "河北邢台",
+    "宁晋": "河北邢台",
+    "邢台": "河北邢台",
+    "南京": "南京",
+    "Nanjing": "南京"
+  },
+  "certificate_narratives": {
+    "GRS / RCS": {
+      "site": "南京（主场所）及关联分包商",
+      "scope": "GRS 4.0 与 RCS 2.0；产品类别：坯纱（PC0030）、加工后消费后材料（PC0035）。",
+      "limitations": "本范围证书不能证明已交付货物为 GRS/RCS 认证；交付批次须凭有效交易证书 TC 证明。加工工序可由分包商执行。",
+      "summary": "第 2 页产品附页：切片 PD0085 属 RCS 100，PTA 粉末属 GRS。第 3 页列主场所与分包商，其中张家港独立分包商资质单独到期。"
+    },
+    "OEKO-TEX ECO PASSPORT": {
+      "site": "南京",
+      "scope": "认证产品：酶法再生 MEG、酶法再生 PTA、酶法再生全消光 PET 切片、酶法再生半消光 PET 切片；产品类别 4.1 Polymers。",
+      "limitations": "切片带 Antimony 限制：用于 OEKO-TEX STANDARD 100 等认证纺织品时须再次检测。",
+      "summary": "第 2 页附件列 MEG、PTA、全消光及半消光切片；大有光切片未见明确覆盖。"
+    },
+    "LCA": {
+      "limitation": "声明不设固定到期日；若产品潜在环境影响与声明结果相比变化幅度超过 10%，须由 SGS 重新评审。",
+      "qualified_limitation": "绿色电力使用信息为生产企业第一方声明，SGS 未能独立证实其可追踪性、赎回、注销及作废状态。"
+    }
+  },
+  "price_tier_overrides": [
+    {
+      "product_code": "WT001",
+      "year": 2027,
+      "quantity": 1,
+      "minimum_month_tons": "0",
+      "maximum_month_tons": "100",
+      "caution": "采购量 1 与低于 100 吨档重叠，限制自动采用"
+    },
+    {
+      "product_code": "WT001",
+      "year": 2030,
+      "note": "WT001 的 2030 年单价在原件中标注异常，不能直接用于报价"
+    }
+  ]
+}
