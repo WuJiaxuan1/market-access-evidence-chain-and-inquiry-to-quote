@@ -304,30 +304,40 @@ flowchart LR
 
 ## 三、界面一览
 
-| 工作台 | 询盘与报价列表 |
+| 登录 | 工作台 |
 |---|---|
-| ![工作台](docs/screenshots/02-workbench.png) | ![询盘列表](docs/screenshots/03-inquiry-list.png) |
-| 四类待办卡片可直接跳转到处理位置，右侧常驻「准入边界」提示 | 询盘编号、产品、准入核验、报价、负责人、响应期限一览 |
+| ![登录](docs/screenshots/01-login.png) | ![工作台](docs/screenshots/02-workbench.png) |
+| 岗位快捷入口，点击即填入对应账号口令 | 四类待办卡片可直接跳转到处理位置，右侧常驻「准入边界」提示 |
 
-| 询盘工作区 | 准入核验 |
+| 询盘与报价列表 | 询盘工作区 |
 |---|---|
-| ![询盘工作区](docs/screenshots/04-inquiry-workflow.png) | ![准入核验](docs/screenshots/05-evidence-checks.png) |
-| 顶部一句话结论 + 「回邮件前还差这些」+ 12 张需求卡片 | 邮件陈述与准入问题分区呈现，附状态计数与证书剩余天数 |
+| ![询盘列表](docs/screenshots/03-inquiry-list.png) | ![询盘工作区](docs/screenshots/04-inquiry-workflow.png) |
+| 询盘编号、产品、准入核验、报价、负责人、响应期限一览 | 顶部一句话结论 + 「回邮件前还差这些」+ 12 张需求卡片 |
 
-| 报价准备 | 客户回复 |
+| 准入核验 | 报价准备 |
 |---|---|
-| ![报价准备](docs/screenshots/06-quote-panel.png) | ![客户回复](docs/screenshots/07-reply-draft.png) |
-| 试算输入与七项待经理确认勾选，月量区间直接可见 | 回复类型与语言、草稿编辑、复制主题 / 正文 / 整封邮件、登记实际回复时间 |
+| ![准入核验](docs/screenshots/05-evidence-checks.png) | ![报价准备](docs/screenshots/06-quote-panel.png) |
+| 邮件陈述与准入问题分区呈现，附状态计数与证书剩余天数 | 试算输入与七项待经理确认勾选，月量区间直接可见 |
 
-| 产品规格 | 原件预览 |
+| 客户回复 | 产品规格 |
 |---|---|
-| ![产品规格](docs/screenshots/08-product-evidence.png) | ![原件预览](docs/screenshots/09-evidence-preview.png) |
-| 技术指标中英合并成行，附证书与报告、历史成交价 | 证书原件按页查看 |
+| ![客户回复](docs/screenshots/07-reply-draft.png) | ![产品规格](docs/screenshots/08-product-evidence.png) |
+| 回复类型与语言、草稿编辑、复制主题 / 正文 / 整封邮件、登记实际回复时间 | 技术指标中英合并成行，附证书与报告、历史成交价 |
 
-| 客户与订单 | 系统管理 |
+| 原件预览 | 客户列表 |
+|---|---|
+| ![原件预览](docs/screenshots/09-evidence-preview.png) | ![客户列表](docs/screenshots/10-customers.png) |
+| 证书原件按页查看 | 客户、行业、市场、订单数、有成交价的订单笔数 |
+
+| 客户档案 | 系统管理 |
 |---|---|
 | ![客户档案](docs/screenshots/11-customer-profile.png) | ![系统管理](docs/screenshots/13-settings.png) |
 | 客户属性、关联询盘、订单与成交价、可比性标注 | 价表版本确认、市场数据录入、数据质量清单 |
+
+| 销售经理视角 |
+|---|
+| ![销售经理工作台](docs/screenshots/14-workbench-manager.png) |
+| 经理角色多出「待审报价」与「系统管理」两个入口，待办按逾期、待审批分色 |
 
 > 全部截图取自本地运行环境，数据为仓库内随附的企业资料。
 
@@ -356,6 +366,21 @@ flowchart LR
 - **不匹配** — GRS：客户要 GRS 切片，证书里切片只有 RCS 100，GRS 只覆盖 PTA 粉末 → 认证负责人：确认能否提供 GRS 切片，或取得客户品牌书面接受 RCS 100
 - **部分匹配** — LCA：声明 `CN26/000703` 写的是 r-PET 切片，没有点名 `WT100`、`WT201` → 认证与质量负责人：确认该声明是否适用于所选牌号
 - **待核实** — ISCC PLUS：两张证书分别对应张家港与邢台 → 生产计划与业务经理：确认本单生产厂址
+
+<details>
+<summary><b>展开：询盘工作区完整长图</b>（从顶部结论到客户回复，约 10000 px）</summary>
+
+![询盘工作区完整长图](docs/screenshots/04b-inquiry-workflow-full.png)
+
+</details>
+
+最后一步的证据是**待审报价队列是空的**：
+
+![待审报价](docs/screenshots/12-approvals.png)
+
+> 客户 A 这单没有进入待审队列——不是漏了，是**按规则不该进去**：
+> 还有 7 项准入问题待人工确认，报价停在草稿，且根本算不出单价。
+> 这就是「证书不符不出价」在界面上的样子。
 
 ---
 
