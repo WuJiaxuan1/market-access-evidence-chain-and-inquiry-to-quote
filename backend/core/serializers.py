@@ -42,10 +42,32 @@ class CertificateScopeSerializer(serializers.ModelSerializer):
 class EvidenceSerializer(serializers.ModelSerializer):
     scopes = CertificateScopeSerializer(many=True, read_only=True)
     reviewed_by_name = serializers.CharField(source="reviewed_by.username", read_only=True, allow_null=True)
+    days_to_expiry = serializers.SerializerMethodField()
+    expiring_soon = serializers.SerializerMethodField()
+    expired = serializers.SerializerMethodField()
+    has_validity = serializers.SerializerMethodField()
 
     class Meta:
         model = Evidence
-        fields = ["id", "title", "document_number", "kind", "product_codes", "site", "valid_from", "valid_to", "summary", "scope", "limitations", "issuer", "issued_at", "pages", "language", "revision", "reviewed", "reviewed_by_name", "reviewed_at", "review_conclusion", "scopes"]
+        fields = ["id", "title", "document_number", "kind", "product_codes", "site", "valid_from", "valid_to", "summary", "scope", "limitations", "issuer", "issued_at", "pages", "language", "revision", "reviewed", "reviewed_by_name", "reviewed_at", "review_conclusion", "days_to_expiry", "expiring_soon", "expired", "has_validity", "scopes"]
+
+    def get_days_to_expiry(self, obj):
+        from .evidence_rules import expiry_state
+
+        return expiry_state(obj.valid_to)[0]
+
+    def get_expiring_soon(self, obj):
+        from .evidence_rules import expiry_state
+
+        return expiry_state(obj.valid_to)[1]
+
+    def get_expired(self, obj):
+        from .evidence_rules import expiry_state
+
+        return expiry_state(obj.valid_to)[2]
+
+    def get_has_validity(self, obj):
+        return obj.valid_to is not None
 
 
 class SpecificationSerializer(serializers.ModelSerializer):

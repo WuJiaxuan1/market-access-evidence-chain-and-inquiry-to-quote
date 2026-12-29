@@ -2,6 +2,7 @@ import hashlib
 import io
 import os
 import re
+import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
@@ -26,6 +27,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from . import permissions as roles
+from . import todos
 from .claims import resolve_claim, review_claims
 from .documents import page_count, read_text, render_pages
 from .evidence_rules import build_checks, needs_human, refresh_checks, serialize_checks, sync_tasks
@@ -41,6 +43,7 @@ from .models import (
     MarketSnapshot,
     Message,
     NegotiationEvent,
+    Order,
     OrderLine,
     PriceTier,
     PriceVersion,
@@ -53,8 +56,9 @@ from .models import (
     Specification,
 )
 from .enterprise_data import company_profile
+from .ocr import recognize
 from .parsing import REQUIREMENT_FIELDS
-from .pricing import calculate_quote, customer_history
+from .pricing import _blocker_target, calculate_quote, customer_history
 from .references import next_quote_number
 from .replies import FIELD_LABELS, REPLY_KINDS, build_reply, quote_is_sendable
 from .serializers import (
@@ -69,8 +73,8 @@ from .serializers import (
     QualityIssueSerializer,
     SpecificationSerializer,
 )
-from .services import add_message, filter_pending_flags
-from .specs import compare_languages
+from .services import add_message, filter_pending_flags, invalidate as _invalidate
+from .specs import compare_languages, parse_bounds
 
 CHECK_STATUSES = ("已匹配", "部分匹配", "不匹配", "缺件", "未生效", "过期", "待核实")
 DEFAULT_CHECK_CONCLUSIONS = {
@@ -123,23 +127,6 @@ def _document_manifest(inquiry, included, excluded):
 
 def _audit(request, action, inquiry=None, **detail):
     AuditEvent.objects.create(actor=request.user if request.user.is_authenticated else None, inquiry=inquiry, action=action, detail=detail)
-
-
-PRICE_FIELDS = {"products", "first_order_tons", "monthly_tons", "containers", "packaging", "trade_term", "destination_port", "delivery_window", "payment_terms"}
-EVIDENCE_FIELDS = {"products", "certification_and_documents", "certification_hard", "production_site", "alternative_accepted"}
-
-
-def _invalidate(inquiry, reason, supersede_approved=True, field=None):
-    """A change to requirements or evidence invalidates earlier conclusions until they are recomputed."""
-    if field is not None and field not in PRICE_FIELDS | EVIDENCE_FIELDS:
-        return
-    if field is not None and field not in PRICE_FIELDS:
-        inquiry.quotes.filter(status__in=["draft", "pending", "returned"]).update(recheck_required=True, recheck_reason=reason)
-        return
-    if supersede_approved:
-        inquiry.quotes.filter(status="approved").update(status="superseded", recheck_required=True, recheck_reason=reason)
-    inquiry.quotes.filter(status__in=["draft", "pending", "returned"]).update(recheck_required=True, recheck_reason=reason)
-    inquiry.checks.update(stale=True)
 
 
 def _quote_lines(quote):
@@ -197,6 +184,47 @@ def _requirement_blockers(inquiry, data):
     return blockers
 
 
+def _todo_id(request, kwargs=None):
+    """The todo a request talks about; the id may travel in the url, the body or the query string."""
+    value = ""
+    try:
+        value = request.data.get("todo_id") or ""
+    except Exception:
+        value = ""
+    return value or request.query_params.get("todo_id") or (kwargs or {}).get("todo_id") or ""
+
+
+def _as_bool(value):
+    """Read a flag that may arrive as a JSON boolean or as text."""
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _todo_payload(rows):
+    """The todo list together with its counters."""
+    return {
+        "items": rows,
+        "open_count": sum(1 for row in rows if row["status"] == "open"),
+        "done_count": sum(1 for row in rows if row["status"] == "done"),
+    }
+
+
+def _readiness_payload(inquiry, user):
+    """The readiness panel, built from the very same todo list."""
+    todos.rebuild(inquiry)
+    missing, evidence_pending = todos.readiness_items(inquiry, user)
+    open_evidence = [check for check in EvidenceCheck.objects.filter(inquiry=inquiry) if needs_human(check)]
+    open_claims = [claim for claim in inquiry.claims or [] if not claim.get("resolved") and claim.get("status") != "consistent"]
+    return {
+        "inquiry_id": str(inquiry.id),
+        "missing_requirements": missing,
+        "open_evidence": evidence_pending,
+        "can_quote": not missing and not evidence_pending and not open_evidence and not open_claims,
+        "summary": f"还需处理 {len(missing)} 项需求、{len(evidence_pending)} 项准入或邮件核对",
+    }
+
+
 class InquiryViewSet(viewsets.ModelViewSet):
     queryset = Inquiry.objects.all().order_by("-updated_at")
     serializer_class = InquirySerializer
@@ -242,6 +270,7 @@ class InquiryViewSet(viewsets.ModelViewSet):
             message, created = add_message(inquiry, body, str(request.data.get("subject", "")), received, actor=request.user)
             if created and message.direction == "inbound" and inquiry.quotes.exists():
                 _invalidate(inquiry, f"邮件 {message.sequence} 更新了客户需求")
+            todos.rebuild(inquiry)
         inquiry.refresh_from_db()
         return Response({"id": message.id, "sequence": message.sequence, "created": created, "direction": message.direction, "revision": inquiry.revision, "requirements": inquiry.requirements}, status=201 if created else 200)
 
@@ -253,6 +282,7 @@ class InquiryViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             checks = refresh_checks(inquiry)
             claims = review_claims(inquiry)
+            todos.rebuild(inquiry)
         return Response({"revision": inquiry.revision, "checks": serialize_checks(checks), "claims": claims, "tasks": list(inquiry.tasks.filter(status="open").values("id", "title", "owner_role", "close_condition"))})
 
     @action(detail=True, methods=["post"])
@@ -280,9 +310,11 @@ class InquiryViewSet(viewsets.ModelViewSet):
             inquiry.verification = {"revision": inquiry.revision, "checked_at": timezone.now().isoformat(), "checks": serialize_checks(inquiry.checks.all())}
             inquiry.save(update_fields=["verification", "updated_at"])
             sync_tasks(inquiry, list(inquiry.checks.all()))
-            inquiry.tasks.filter(evidence_check=check, status="open").update(status="closed", return_reason=conclusion)
+            if not needs_human(check):
+                inquiry.tasks.filter(evidence_check=check, status="open").update(status="closed", return_reason=conclusion)
             inquiry.quotes.filter(status__in=["draft", "pending"]).update(recheck_required=True, recheck_reason=f"{check.requirement} 核验结论已更新")
             _audit(request, "check_decided", inquiry, check_id=check.id, status=status)
+            todos.rebuild(inquiry)
         return Response({"checks": serialize_checks(inquiry.checks.all()), "tasks": list(inquiry.tasks.filter(status="open").values("id", "title", "owner_role"))})
 
     @action(detail=True, methods=["post"])
@@ -315,16 +347,29 @@ class InquiryViewSet(viewsets.ModelViewSet):
 
     def _compute(self, inquiry, data):
         result = calculate_quote(data)
-        blockers = list(result.get("blockers", [])) + _requirement_blockers(inquiry, data)
+        pairs = [(text, _blocker_target(text)) for text in result.get("blockers", [])]
+        pairs += [(text, _blocker_target(text)) for text in _requirement_blockers(inquiry, data)]
         checks = list(inquiry.checks.all())
         if not checks:
-            blockers.append("尚未执行准入核验")
+            text = "尚未执行准入核验"
+            pairs.append((text, _blocker_target(text)))
         for check in checks:
             if check.stale:
-                blockers.append("需求已变更，准入核验结果待更新")
+                text = "需求已变更，准入核验结果待更新"
             elif check.status != "已匹配":
-                blockers.append(f"{check.requirement} 适用性尚未确认（{check.status}）")
-        result["blockers"] = list(dict.fromkeys(blockers))
+                text = f"{check.requirement} 适用性尚未确认（{check.status}）"
+            else:
+                continue
+            pairs.append((text, _blocker_target(text)))
+        seen = set()
+        ordered = []
+        for text, target in pairs:
+            if text in seen:
+                continue
+            seen.add(text)
+            ordered.append((text, target))
+        result["blockers"] = [text for text, _ in ordered]
+        result["blocker_targets"] = [{"text": text, **target} for text, target in ordered]
         result["evidence"] = serialize_checks(checks)
         return result, checks, result["blockers"]
 
@@ -616,32 +661,74 @@ class InquiryViewSet(viewsets.ModelViewSet):
     def readiness(self, request, pk=None):
         """Tell the seller what is still missing before this inquiry can be answered or quoted."""
         inquiry = self.get_object()
-        missing = []
-        for key in QUOTE_FIELDS:
-            field = (inquiry.requirements or {}).get(key)
-            label = FIELD_LABELS.get(key, (key, key))[1]
-            if not field:
-                missing.append({"kind": "需求", "text": f"客户邮件里没有说明「{label}」，需向客户确认"})
-            elif field.get("status") not in ("confirmed", "confirmed_fact"):
-                missing.append({"kind": "需求", "text": f"「{label}」已从邮件提取，请确认后使用", "field": key, "value": field.get("value")})
-        evidence_pending = []
-        for check in inquiry.checks.all():
-            if not needs_human(check):
-                continue
-            evidence_pending.append({"kind": "准入", "text": check.detail, "owner": check.owner_role, "action": check.next_step, "requirement": check.requirement})
-        for claim in inquiry.claims or []:
-            if claim.get("resolved") or claim.get("status") == "consistent":
-                continue
-            evidence_pending.append({"kind": "邮件", "text": claim.get("title") or claim.get("statement", ""), "owner": claim.get("owner_role", ""), "action": claim.get("action", ""), "requirement": claim.get("kind", "")})
-        for task in inquiry.tasks.filter(status="open", source__in=["field", "customer"]):
-            missing.append({"kind": "待办", "text": task.title, "owner": task.owner_role, "action": task.close_condition})
-        return Response({
-            "inquiry_id": str(inquiry.id),
-            "missing_requirements": missing,
-            "open_evidence": evidence_pending,
-            "can_quote": not missing and not evidence_pending,
-            "summary": f"还需处理 {len(missing)} 项需求、{len(evidence_pending)} 项准入或邮件核对",
-        })
+        return Response(_readiness_payload(inquiry, request.user))
+
+    @action(detail=True, methods=["get", "post"], url_path="todos")
+    def todos(self, request, pk=None):
+        """The one todo list of the inquiry: the open items first, the finished ones last.
+
+        A POST adds a todo the seller wrote by hand. Such an entry is never closed by the system.
+        """
+        inquiry = self.get_object()
+        if request.method == "POST":
+            if not roles.can_edit_inquiry(request.user, inquiry):
+                return Response({"detail": "当前账号无权在此询盘新增待办"}, status=403)
+            title = str(request.data.get("title", "")).strip()
+            if not title:
+                return Response({"detail": "待办标题不能为空"}, status=400)
+            detail = str(request.data.get("detail", "")).strip()
+            owner_role = str(request.data.get("owner_role", "")).strip() or "销售"
+            task = todos.create_manual(inquiry, title, detail, owner_role, request.user)
+            return Response(todos.serialize_todo(task, request.user, inquiry), status=201)
+        todos.rebuild(inquiry)
+        rows = todos.list_todos(inquiry, request.user)
+        return Response({**_todo_payload(rows), "readiness": _readiness_payload(inquiry, request.user)})
+
+    @action(detail=True, methods=["post"], url_path=r"todos/(?P<todo_id>\d+)/complete")
+    def complete_todo(self, request, pk=None, todo_id=None):
+        """Tick one todo off and apply whatever its link stands for."""
+        inquiry = self.get_object()
+        task = inquiry.tasks.filter(pk=_todo_id(request, {"todo_id": todo_id})).first()
+        if not task:
+            return Response({"detail": "待办不存在"}, status=404)
+        if not roles.can_close_task(request.user, inquiry, task):
+            return Response({"detail": "当前账号无权处理此待办"}, status=403)
+        note = str(request.data.get("note", "")).strip()
+        with transaction.atomic():
+            todos.complete(inquiry, task, request.user, note)
+            todos.rebuild(inquiry)
+        rows = todos.list_todos(inquiry, request.user)
+        return Response({"todo": todos.serialize_todo(task, request.user, inquiry), **_todo_payload(rows), "readiness": _readiness_payload(inquiry, request.user)})
+
+    @action(detail=True, methods=["post"], url_path=r"todos/(?P<todo_id>\d+)/reopen")
+    def reopen_todo(self, request, pk=None, todo_id=None):
+        """Put a finished todo back into the open list."""
+        inquiry = self.get_object()
+        task = inquiry.tasks.filter(pk=_todo_id(request, {"todo_id": todo_id})).first()
+        if not task:
+            return Response({"detail": "待办不存在"}, status=404)
+        if not roles.can_close_task(request.user, inquiry, task):
+            return Response({"detail": "当前账号无权处理此待办"}, status=403)
+        with transaction.atomic():
+            todos.reopen(inquiry, task, request.user)
+            todos.rebuild(inquiry)
+        rows = todos.list_todos(inquiry, request.user)
+        return Response({"todo": todos.serialize_todo(task, request.user, inquiry), **_todo_payload(rows), "readiness": _readiness_payload(inquiry, request.user)})
+
+    @action(detail=True, methods=["delete"], url_path=r"todos/(?P<todo_id>\d+)")
+    def delete_todo(self, request, pk=None, todo_id=None):
+        """Remove a todo the seller wrote by hand."""
+        inquiry = self.get_object()
+        task = inquiry.tasks.filter(pk=_todo_id(request, {"todo_id": todo_id})).first()
+        if not task:
+            return Response({"detail": "待办不存在"}, status=404)
+        if task.source != "manual":
+            return Response({"detail": "只有手工新增的待办可以删除"}, status=400)
+        if not roles.can_close_task(request.user, inquiry, task):
+            return Response({"detail": "当前账号无权删除此待办"}, status=403)
+        todos.delete_manual(inquiry, task)
+        rows = todos.list_todos(inquiry, request.user)
+        return Response({"deleted": True, **_todo_payload(rows), "readiness": _readiness_payload(inquiry, request.user)})
 
     @action(detail=True, methods=["post"], permission_classes=[IsAuthenticated])
     def save_reply(self, request, pk=None):
@@ -655,6 +742,30 @@ class InquiryViewSet(viewsets.ModelViewSet):
         inquiry.reply = {**inquiry.reply, "subject": subject, "body": body, "edited": True}
         inquiry.save(update_fields=["reply", "updated_at"])
         return Response(inquiry.reply)
+
+    @action(detail=True, methods=["post"], permission_classes=[IsAuthenticated])
+    def received_at(self, request, pk=None):
+        """Correct the moment the customer's mail was received; the deadline follows it."""
+        inquiry = self.get_object()
+        if not roles.can_edit_inquiry(request.user, inquiry):
+            return Response({"detail": "当前账号无权修改此询盘的收件时间"}, status=403)
+        received = parse_datetime(request.data.get("received_at", ""))
+        if not received:
+            return Response({"detail": "请填写有效的收件时间"}, status=400)
+        if timezone.is_naive(received):
+            received = timezone.make_aware(received)
+        due = received + timedelta(hours=inquiry.response_hours)
+        with transaction.atomic():
+            inquiry.received_at = received
+            inquiry.due_at = due
+            inquiry.save(update_fields=["received_at", "due_at", "updated_at"])
+            inbound = inquiry.messages.filter(direction="inbound")
+            for message in inbound:
+                message.received_at = received
+                message.due_at = due if message.needs_reply else message.due_at
+                message.save(update_fields=["received_at", "due_at"])
+            _audit(request, "received_at_changed", inquiry, received_at=received.isoformat(), due_at=due.isoformat())
+        return Response({"received_at": inquiry.received_at, "due_at": inquiry.due_at, "response_hours": inquiry.response_hours})
 
     @action(detail=True, methods=["post"], permission_classes=[IsAuthenticated])
     def record_response(self, request, pk=None):
@@ -710,6 +821,7 @@ class InquiryViewSet(viewsets.ModelViewSet):
             InquiryRevision.objects.create(inquiry=inquiry, revision=inquiry.revision, field=key, action="人工确认", previous=old, current=field, source_span="人工确认", actor=request.user)
             _invalidate(inquiry, f"需求字段「{FIELD_LABELS.get(key, (key, key))[1]}」已人工修正", field=key)
             _audit(request, "requirement_confirmed", inquiry, field=key)
+            todos.rebuild(inquiry)
         return Response({"revision": inquiry.revision, "requirements": inquiry.requirements})
 
     @action(detail=True, methods=["post"])
@@ -725,8 +837,9 @@ class InquiryViewSet(viewsets.ModelViewSet):
         inquiry.customer = customer
         inquiry.customer_name = customer.name
         inquiry.save(update_fields=["customer", "customer_name", "updated_at"])
-        inquiry.tasks.filter(title="确认客户档案归属", status="open").update(status="closed")
+        inquiry.tasks.filter(title=todos.CUSTOMER_TITLE, status="open").update(status="closed")
         _audit(request, "customer_linked", inquiry, customer=customer.id)
+        todos.rebuild(inquiry)
         return Response({"customer": {"id": customer.id, "name": customer.name, "industry": customer.industry}})
 
     @action(detail=True, methods=["post"])
@@ -756,6 +869,7 @@ class InquiryViewSet(viewsets.ModelViewSet):
                 inquiry.save()
                 inquiry.quotes.filter(status__in=["draft", "pending", "returned"]).update(recheck_required=True, recheck_reason="需求字段已确认，请重新试算")
                 _audit(request, "requirements_confirmed", inquiry, fields=changed)
+            todos.rebuild(inquiry)
         return Response({"revision": inquiry.revision, "confirmed": changed, "skipped": skipped, "requirements": inquiry.requirements})
 
     @action(detail=True, methods=["post"])
@@ -774,6 +888,7 @@ class InquiryViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             resolve_claim(inquiry, tuple(key), resolved, note, request.user.username, timezone.now().isoformat())
             _audit(request, "claim_decided", inquiry, kind=key[0], resolved=resolved)
+            todos.rebuild(inquiry)
         return Response({"claims": inquiry.claims})
 
     @action(detail=True, methods=["post"])
@@ -828,91 +943,134 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         rows = [item for item in Evidence.objects.prefetch_related("scopes").order_by("kind", "title") if not item.product_codes or product.code in item.product_codes]
         return Response(EvidenceSerializer(rows, many=True).data)
 
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get", "post"])
     def specifications(self, request, code=None):
         """Return one row per indicator with the Chinese and English names side by side."""
         product = self.get_object()
-        rows = Specification.objects.filter(product=product).select_related("evidence").order_by("id")
-        documents = {"zh": {}, "en": {}}
-        for row in rows:
-            documents[row.language if row.language in documents else "zh"].setdefault(row.evidence_id, []).append(row)
-        zh_ids = sorted(documents["zh"])
-        en_ids = sorted(documents["en"])
-        merged = []
-        for index in range(max(len(zh_ids), len(en_ids))):
-            zh_doc = documents["zh"].get(zh_ids[index]) if index < len(zh_ids) else None
-            en_doc = documents["en"].get(en_ids[index]) if index < len(en_ids) else None
-            zh_pages = {}
-            for row in zh_doc or []:
-                zh_pages.setdefault(row.page, []).append(row)
-            en_pages = {}
-            for row in en_doc or []:
-                en_pages.setdefault(row.page, []).append(row)
-            for page in sorted(set(zh_pages) | set(en_pages)):
-                zh_rows = zh_pages.get(page, [])
-                en_rows = en_pages.get(page, [])
-                for position in range(max(len(zh_rows), len(en_rows))):
-                    zh = zh_rows[position] if position < len(zh_rows) else None
-                    en = en_rows[position] if position < len(en_rows) else None
-                    base = zh or en
-                    same_standard = bool(zh and en and _same_value(zh.standard, en.standard))
-                    same_method = bool(zh and en and _same_value(zh.test_method, en.test_method))
-                    if zh and en and same_standard and same_method:
-                        status, status_label = "一致", "中英一致"
-                    elif zh and en:
-                        status, status_label = "差异", "中英有差异"
-                    else:
-                        status, status_label = "单边", "仅有中文" if zh else "仅有英文"
-                    merged.append({
-                        "item": zh.item if zh else en.item,
-                        "item_en": en.item if en else "",
-                        "unit": base.unit,
-                        "standard": base.standard,
-                        "standard_en": en.standard if en and not same_standard else "",
-                        "test_method": base.test_method,
-                        "test_method_en": en.test_method if en and not same_method else "",
-                        "page": page,
-                        "status": status,
-                        "status_label": status_label,
-                        "evidence_id": base.evidence_id,
-                        "evidence_id_en": en.evidence_id if en else None,
-                        "evidence_id_zh": zh.evidence_id if zh else None,
-                        "document_title": base.evidence.title if base.evidence else "",
-                    })
-        return Response({"product_code": product.code, "rows": merged})
+        if request.method == "POST":
+            return self._add_specification(request, product)
+        rows = [_specification_view(entry) for entry in _specification_entries(product)]
+        return Response({"product_code": product.code, "rows": rows})
 
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get"], url_path=r"specifications/(?P<spec_id>\d+)")
+    def specification_detail(self, request, code=None, spec_id=None):
+        """Say exactly what is wrong with one indicator and how to make the two versions equal."""
+        product = self.get_object()
+        entry = _specification_entry(product, spec_id)
+        if entry is None:
+            return Response({"detail": "该技术指标不存在或不属于本产品"}, status=404)
+        zh, en = entry["zh"], entry["en"]
+        pages_zh = [image for image in [_page_image(zh.evidence, entry["page"])] if image] if zh else []
+        pages_en = [image for image in [_page_image(en.evidence, entry["page"])] if image] if en else []
+        return Response({
+            "product_code": product.code,
+            "spec_id": (zh or en).id,
+            "status": _specification_view(entry)["status"],
+            "status_label": _specification_view(entry)["status_label"],
+            "zh": _specification_side(zh),
+            "en": _specification_side(en),
+            "diffs": _specification_diffs(zh, en),
+            "pages": pages_zh + pages_en,
+            "pages_zh": pages_zh,
+            "pages_en": pages_en,
+            "page": entry["page"],
+        })
+
+    @action(detail=True, methods=["post"], url_path=r"specifications/(?P<spec_id>\d+)/align")
+    def specification_align(self, request, code=None, spec_id=None):
+        """Copy the chosen fields from one language into the other so both versions match."""
+        product = self.get_object()
+        if not roles.can_review_evidence(request.user):
+            return Response({"detail": "仅经理或认证、质量负责人可修正技术指标"}, status=403)
+        entry = _specification_entry(product, spec_id)
+        if entry is None:
+            return Response({"detail": "该技术指标不存在或不属于本产品"}, status=404)
+        zh, en = entry["zh"], entry["en"]
+        if not zh or not en:
+            return Response({"detail": "只有单边记录，无法对齐中英两版"}, status=400)
+        source = str(request.data.get("source", "en")).strip().lower()
+        if source not in ("zh", "en"):
+            return Response({"detail": "请指明以哪一版为准"}, status=400)
+        fields = [name for name in (request.data.get("fields") or []) if name in dict(SPEC_FIELDS)]
+        if not fields:
+            return Response({"detail": "请选择要对齐的字段"}, status=400)
+        target = zh if source == "en" else en
+        other = en if source == "en" else zh
+        for name in fields:
+            setattr(target, name, getattr(other, name))
+        bounds = parse_bounds(target.standard)
+        if bounds:
+            target.lower = bounds.get("lower")
+            target.upper = bounds.get("upper")
+            target.lower_inclusive = bounds.get("lower_inclusive", True)
+            target.upper_inclusive = bounds.get("upper_inclusive", True)
+        if Specification.objects.filter(product=product, language=target.language, item=target.item, evidence_id=target.evidence_id).exclude(pk=target.pk).exists():
+            return Response({"detail": f"对齐后「{target.item}」与同语言同资料下的另一行重复，请先修改重复行再对齐"}, status=400)
+        target.save()
+        refreshed = _specification_entry(product, (zh or en).id)
+        view = _specification_view(refreshed)
+        _audit(request, "specification_aligned", product_code=product.code, spec_id=(zh or en).id, fields=fields, source=source)
+        return Response({
+            "spec_id": (zh or en).id,
+            "status": view["status"],
+            "status_label": view["status_label"],
+            "zh": _specification_side(refreshed["zh"]),
+            "en": _specification_side(refreshed["en"]),
+        })
+
+    def _add_specification(self, request, product):
+        """Add one indicator to the technical data sheet of this product."""
+        if not roles.can_review_evidence(request.user):
+            return Response({"detail": "仅经理或认证、质量负责人可新增技术指标"}, status=403)
+        language = str(request.data.get("language", "zh")).strip().lower()
+        if language not in ("zh", "en"):
+            return Response({"detail": "语言只能是 zh 或 en"}, status=400)
+        item = str(request.data.get("item", "")).strip()
+        if not item:
+            return Response({"detail": "请填写指标名称"}, status=400)
+        evidence_id = request.data.get("evidence_id")
+        evidence = Evidence.objects.filter(pk=evidence_id).first() if evidence_id else None
+        if evidence_id and not evidence:
+            return Response({"detail": "所选资料不存在"}, status=404)
+        if evidence is None:
+            evidence = _product_tds_evidence(product, language)
+        standard = str(request.data.get("standard", "")).strip()
+        bounds = parse_bounds(standard)
+        row = Specification.objects.create(
+            product=product,
+            evidence=evidence,
+            language=language,
+            item=item,
+            unit=str(request.data.get("unit", "")).strip(),
+            standard=standard,
+            test_method=str(request.data.get("test_method", "")).strip(),
+            page=int(request.data.get("page") or 1),
+            lower=bounds.get("lower") if bounds else None,
+            upper=bounds.get("upper") if bounds else None,
+            lower_inclusive=bounds.get("lower_inclusive", True) if bounds else True,
+            upper_inclusive=bounds.get("upper_inclusive", True) if bounds else True,
+        )
+        _audit(request, "specification_added", product_code=product.code, spec_id=row.id, language=language, item=item)
+        return Response({
+            "id": row.id,
+            "language": row.language,
+            "item": row.item,
+            "unit": row.unit,
+            "standard": row.standard,
+            "test_method": row.test_method,
+            "page": row.page,
+            "evidence_id": row.evidence_id,
+        }, status=201)
+
+    @action(detail=True, methods=["get", "post"])
     def price_history(self, request, code=None):
         """Every recorded deal for this product code, with the source it came from."""
         product = self.get_object()
+        if request.method == "POST":
+            return self._add_price_history(request, product)
         lines = OrderLine.objects.filter(product_code=product.code).select_related("order", "order__customer").order_by("-order__ordered_at")
-        rows = []
-        prices = []
-        for line in lines:
-            order = line.order
-            reasons = []
-            if line.unit_price_cny_kg is None:
-                reasons.append("成交价未记录")
-            if not order.source_ref:
-                reasons.append("缺原件出处")
-            comparable = not reasons
-            if comparable:
-                prices.append(Decimal(line.unit_price_cny_kg))
-            rows.append({
-                "order_number": order.number,
-                "ordered_at": order.ordered_at,
-                "customer": order.customer.name if order.customer_id else "",
-                "monthly_tons": order.monthly_tons,
-                "unit_price_cny_kg": line.unit_price_cny_kg,
-                "trade_term": order.trade_term,
-                "destination_port": order.destination_port,
-                "packaging": order.packaging,
-                "payment_terms": order.payment_terms,
-                "certification_requirements": line.certification_requirements,
-                "comparable": comparable,
-                "excluded_reason": "；".join(reasons),
-                "source": order.source_ref or "客户订单",
-            })
+        rows = [_price_history_row(line.order, line) for line in lines]
+        prices = [Decimal(line.unit_price_cny_kg) for line in lines if line.unit_price_cny_kg is not None and line.order.source_ref]
         stats = {"count": len(prices), "median_cny_kg": None, "min_cny_kg": None, "max_cny_kg": None}
         if prices:
             ordered = sorted(prices)
@@ -920,6 +1078,255 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             median = ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
             stats.update(median_cny_kg=str(median.quantize(Decimal("0.0001"))), min_cny_kg=str(ordered[0]), max_cny_kg=str(ordered[-1]))
         return Response({"product_code": product.code, "orders": rows, "stats": stats})
+
+    def _add_price_history(self, request, product):
+        """Record one deal so the reference prices stay complete."""
+        number = str(request.data.get("order_number", "")).strip()
+        if not number:
+            return Response({"detail": "请填写订单号"}, status=400)
+        if Order.objects.filter(number=number).exists():
+            return Response({"detail": f"订单号 {number} 已存在"}, status=400)
+        customer_name = str(request.data.get("customer", "")).strip() or "未登记客户"
+        customer, _ = Customer.objects.get_or_create(name=customer_name)
+        code = str(request.data.get("product_code", "")).strip().upper() or product.code
+        try:
+            monthly_tons = Decimal(str(request.data.get("monthly_tons"))) if request.data.get("monthly_tons") not in (None, "") else None
+        except (InvalidOperation, TypeError, ValueError):
+            return Response({"detail": "月采购量不是有效数字"}, status=400)
+        try:
+            unit_price = Decimal(str(request.data.get("unit_price_cny_kg"))) if request.data.get("unit_price_cny_kg") not in (None, "") else None
+        except (InvalidOperation, TypeError, ValueError):
+            return Response({"detail": "成交价不是有效数字"}, status=400)
+        ordered_at = parse_date(str(request.data.get("ordered_at", "")).strip()) if request.data.get("ordered_at") else None
+        with transaction.atomic():
+            order = Order.objects.create(
+                number=number,
+                customer=customer,
+                ordered_at=ordered_at,
+                monthly_tons=monthly_tons,
+                destination_port=str(request.data.get("destination_port", "")).strip(),
+                packaging=str(request.data.get("packaging", "")).strip(),
+                trade_term=str(request.data.get("trade_term", "")).strip(),
+                payment_terms=str(request.data.get("payment_terms", "")).strip(),
+                delivery_window=str(request.data.get("delivery_window", "")).strip(),
+                source_ref=str(request.data.get("source_ref", "")).strip(),
+            )
+            line = OrderLine.objects.create(
+                order=order,
+                product_code=code,
+                unit_price_cny_kg=unit_price,
+                certification_requirements=request.data.get("certification_requirements") or [],
+            )
+            _audit(request, "price_history_added", product_code=code, order_number=number)
+        row = _price_history_row(order, line)
+        row["created"] = True
+        return Response(row, status=201)
+
+
+SPEC_FIELDS = (("item", "项目"), ("unit", "单位"), ("standard", "产品指标"), ("test_method", "检测方法"))
+
+
+def _product_tds_evidence(product, language):
+    """The technical data sheet of this product in one language."""
+    rows = [item for item in Evidence.objects.filter(kind="TDS").order_by("-id") if product.code in (item.product_codes or [])]
+    matching = [item for item in rows if (item.language or "zh") == language] or rows
+    return max(matching, key=lambda item: item.id) if matching else None
+
+
+def _specification_entries(product):
+    """Pair the Chinese and the English technical data sheet indicator by indicator."""
+    rows = Specification.objects.filter(product=product).select_related("evidence").order_by("id")
+    documents = {"zh": {}, "en": {}}
+    for row in rows:
+        documents[row.language if row.language in documents else "zh"].setdefault(row.evidence_id, []).append(row)
+    zh_ids = sorted(documents["zh"])
+    en_ids = sorted(documents["en"])
+    entries = []
+    for index in range(max(len(zh_ids), len(en_ids))):
+        zh_doc = documents["zh"].get(zh_ids[index]) if index < len(zh_ids) else None
+        en_doc = documents["en"].get(en_ids[index]) if index < len(en_ids) else None
+        zh_pages = {}
+        for row in zh_doc or []:
+            zh_pages.setdefault(row.page, []).append(row)
+        en_pages = {}
+        for row in en_doc or []:
+            en_pages.setdefault(row.page, []).append(row)
+        for page in sorted(set(zh_pages) | set(en_pages)):
+            zh_rows = zh_pages.get(page, [])
+            en_rows = en_pages.get(page, [])
+            for position in range(max(len(zh_rows), len(en_rows))):
+                entries.append({
+                    "zh": zh_rows[position] if position < len(zh_rows) else None,
+                    "en": en_rows[position] if position < len(en_rows) else None,
+                    "page": page,
+                })
+    return entries
+
+
+def _specification_entry(product, spec_id):
+    """The merged row that the given specification id belongs to."""
+    try:
+        wanted = int(spec_id)
+    except (TypeError, ValueError):
+        return None
+    for entry in _specification_entries(product):
+        for row in (entry["zh"], entry["en"]):
+            if row is not None and row.pk == wanted:
+                return entry
+    return None
+
+
+def _diff_fields(zh, en):
+    """The fields in which the two versions say different things."""
+    if not zh or not en:
+        return []
+    return [name for name, _ in SPEC_FIELDS if not _same_value(getattr(zh, name, ""), getattr(en, name, ""))]
+
+
+def _specification_view(entry):
+    """One merged indicator as the interface shows it."""
+    zh, en = entry["zh"], entry["en"]
+    base = zh or en
+    same_standard = bool(zh and en and _same_value(zh.standard, en.standard))
+    same_method = bool(zh and en and _same_value(zh.test_method, en.test_method))
+    if zh and en and same_standard and same_method:
+        status, status_label = "一致", "中英一致"
+    elif zh and en:
+        status, status_label = "差异", "中英有差异"
+    else:
+        status, status_label = "单边", "仅有中文" if zh else "仅有英文"
+    return {
+        "spec_id": base.id,
+        "item": zh.item if zh else en.item,
+        "item_en": en.item if en else "",
+        "unit": base.unit,
+        "standard": base.standard,
+        "standard_en": en.standard if en and not same_standard else "",
+        "test_method": base.test_method,
+        "test_method_en": en.test_method if en and not same_method else "",
+        "page": entry["page"],
+        "status": status,
+        "status_label": status_label,
+        "evidence_id": base.evidence_id,
+        "evidence_id_en": en.evidence_id if en else None,
+        "evidence_id_zh": zh.evidence_id if zh else None,
+        "document_title": base.evidence.title if base.evidence else "",
+        "diff_fields": _diff_fields(zh, en),
+        "has_diff": status != "一致",
+    }
+
+
+def _specification_side(row):
+    """One language version of an indicator."""
+    if row is None:
+        return None
+    return {
+        "id": row.id,
+        "item": row.item,
+        "unit": row.unit,
+        "standard": row.standard,
+        "test_method": row.test_method,
+        "page": row.page,
+        "evidence_id": row.evidence_id,
+        "evidence_title": row.evidence.title if row.evidence else "",
+    }
+
+
+def _specification_diffs(zh, en):
+    """Say what is wrong in every field and how to make the two versions equal."""
+    if not zh or not en:
+        return []
+    diffs = []
+    for name, label in SPEC_FIELDS:
+        left = getattr(zh, name, "")
+        right = getattr(en, name, "")
+        if _same_value(left, right):
+            continue
+        diffs.append({
+            "field": name,
+            "label": label,
+            "zh": left,
+            "en": right,
+            "kind": _diff_kind(name, left, right),
+            "note": _diff_note(name, label, left, right),
+            "suggestion": _diff_suggestion(name, left, right),
+        })
+    return diffs
+
+
+def _diff_kind(name, left, right):
+    """Tell apart a wrong number, a wrong unit, a wrong name and plain wording."""
+    if name == "unit":
+        return "unit"
+    if name == "item":
+        return "name"
+    if name == "standard":
+        left_bounds = parse_bounds(left)
+        right_bounds = parse_bounds(right)
+        if left_bounds and right_bounds:
+            return "standard"
+    return "text"
+
+
+def _diff_note(name, label, left, right):
+    """One Chinese sentence that says what is wrong and how to fix it."""
+    if name == "standard":
+        return f"中文写「{left}」，英文写「{right}」，两版的{label}数值不一致，属于产品指标本身冲突，须核对原件并更正为同一个值。"
+    if name == "unit":
+        return f"中文写「{left}」，英文写「{right}」，{label}写法不一致，须统一成同一个单位。"
+    if name == "item":
+        return f"中文写「{left}」，英文写「{right}」，两版指同一指标，属于表述差异；如需完全一致，可把中文改为英文原文。"
+    return f"中文写「{left}」，英文写「{right}」，两版{label}表述不一致，属于措辞差异；如需完全一致，可把中文改为英文原文。"
+
+
+def _diff_suggestion(name, left, right):
+    """Which side to copy from so the two versions become equal."""
+    if name == "standard" and parse_bounds(left) and parse_bounds(right):
+        return "manual"
+    if not right:
+        return "zh"
+    if not left:
+        return "en"
+    return "en"
+
+
+def _page_image(evidence, page):
+    """The original page as an image so the reader can eyeball it."""
+    if not evidence or not evidence.source_ref:
+        return None
+    root = PRIVATE_ROOT if evidence.storage == "private" else SOURCE_ROOT
+    target = (root / evidence.source_ref).resolve()
+    if root.resolve() not in target.parents or not target.is_file() or target.suffix.lower() != ".pdf":
+        return None
+    try:
+        images = render_pages(target, page, page)
+    except Exception:
+        return None
+    return "data:image/jpeg;base64," + images[0] if images else None
+
+
+def _price_history_row(order, line):
+    """One recorded deal in the shape the card shows."""
+    reasons = []
+    if line.unit_price_cny_kg is None:
+        reasons.append("成交价未记录")
+    if not order.source_ref:
+        reasons.append("缺原件出处")
+    return {
+        "order_number": order.number,
+        "ordered_at": order.ordered_at,
+        "customer": order.customer.name if order.customer_id else "",
+        "monthly_tons": order.monthly_tons,
+        "unit_price_cny_kg": line.unit_price_cny_kg,
+        "trade_term": order.trade_term,
+        "destination_port": order.destination_port,
+        "packaging": order.packaging,
+        "payment_terms": order.payment_terms,
+        "certification_requirements": line.certification_requirements,
+        "comparable": not reasons,
+        "excluded_reason": "；".join(reasons),
+        "source": order.source_ref or "客户订单",
+    }
 
 
 def _same_value(left, right):
@@ -967,10 +1374,19 @@ class EvidenceViewSet(viewsets.ReadOnlyModelViewSet):
     def mark_reviewed(self, request, pk=None):
         if not roles.can_review_evidence(request.user):
             return Response({"detail": "仅经理或认证、质量负责人可登记证据核验"}, status=403)
+        item = self.get_object()
+        if "reviewed" in request.data and not _as_bool(request.data.get("reviewed")):
+            with transaction.atomic():
+                item.reviewed = False
+                item.reviewed_by = None
+                item.reviewed_at = None
+                item.review_conclusion = ""
+                item.save(update_fields=["reviewed", "reviewed_by", "reviewed_at", "review_conclusion"])
+                _audit(request, "evidence_review_reset", evidence_id=item.id, document_number=item.document_number)
+            return Response({"id": item.id, "reviewed": False, "conclusion": ""})
         conclusion = str(request.data.get("conclusion", "")).strip()
         if not conclusion:
             conclusion = "已核对原件，与归档资料一致"
-        item = self.get_object()
         if item.reviewed and item.review_conclusion == conclusion:
             return Response({"id": item.id, "reviewed": True, "conclusion": conclusion})
         with transaction.atomic():
@@ -1012,14 +1428,39 @@ class EvidenceViewSet(viewsets.ReadOnlyModelViewSet):
             site=str(request.data.get("site", "")).strip(),
             summary=str(request.data.get("summary", "")).strip(),
             limitations=str(request.data.get("limitations", "")).strip(),
+            scope=str(request.data.get("scope", "")).strip(),
+            issuer=str(request.data.get("issuer", "")).strip(),
+            language=str(request.data.get("language", "")).strip() or "zh",
             product_codes=[code.strip().upper() for code in str(request.data.get("product_codes", "")).split(",") if code.strip()],
+            valid_from=parse_date(str(request.data.get("valid_from", "")).strip()) if request.data.get("valid_from") else None,
             valid_to=parse_date(request.data.get("valid_to", "")) if request.data.get("valid_to") else None,
+            issued_at=parse_date(str(request.data.get("issued_at", "")).strip()) if request.data.get("issued_at") else None,
             source_ref=name,
             storage="private",
             fingerprint=digest,
         )
         _audit(request, "evidence_archived", evidence_id=item.id)
         return Response(EvidenceSerializer(item).data, status=201)
+
+    @action(detail=False, methods=["post"], url_path="parse", permission_classes=[IsAuthenticated])
+    def parse_document(self, request):
+        """Read a certificate and suggest the fields a person still has to check."""
+        upload = request.FILES.get("file")
+        if not upload or upload.size > 20 * 1024 * 1024 or not upload.name.lower().endswith(".pdf"):
+            return Response({"detail": "仅支持 20 MB 以内的 PDF 文件"}, status=400)
+        content = upload.read()
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as handle:
+            handle.write(content)
+            temporary = handle.name
+        try:
+            payload = recognize(temporary)
+        finally:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+        payload["file_name"] = upload.name
+        return Response(payload)
 
 
 class CustomerViewSet(viewsets.ReadOnlyModelViewSet):

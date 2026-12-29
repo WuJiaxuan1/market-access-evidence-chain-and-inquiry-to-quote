@@ -6,6 +6,61 @@ from django.utils import timezone
 from .models import IndustryPremium, MarketSnapshot, OrderLine, PriceTier, PriceVersion
 from .enterprise_data import industry_aliases, manual_quote_codes, product_catalog
 
+FORM_BLOCKERS = {
+    "运费与港杂费用未确认": "freight",
+    "运费记录缺少来源，不能作为合同运价使用": "freight",
+    "报价有效期待确认": "valid_until",
+    "付款条件待确认": "payment_terms",
+    "交付窗口待确认": "delivery_window",
+    "目的港与货柜数量须确认后才能匹配运费": "destination_port",
+}
+REQUIREMENT_BLOCKERS = {
+    "试算月采购量与客户已确认的需求不一致": "monthly_tons",
+    "试算首批数量与客户已确认的需求不一致": "first_order_tons",
+    "试算贸易条款与客户已确认的需求不一致": "trade_term",
+}
+BLOCKER_LABEL = "跳到待办处理"
+
+
+def _requirement_key_by_label(label):
+    """Find the requirement field behind a Chinese label."""
+    from .replies import FIELD_LABELS
+
+    for key, (label_en, label_zh) in FIELD_LABELS.items():
+        if label in (label_en, label_zh):
+            return key
+    return ""
+
+
+def _blocker_target(text):
+    """Say where the interface can jump to when a blocker is shown."""
+    text = str(text or "")
+    if text in FORM_BLOCKERS:
+        return {"kind": "form", "key": FORM_BLOCKERS[text], "label": BLOCKER_LABEL}
+    if text in REQUIREMENT_BLOCKERS:
+        return {"kind": "requirement", "key": REQUIREMENT_BLOCKERS[text], "label": BLOCKER_LABEL}
+    if text.startswith("试算产品 ") and "不在客户已确认的牌号范围内" in text:
+        return {"kind": "requirement", "key": "products", "label": BLOCKER_LABEL}
+    missing = re.match(r"^需求字段「(.+)」尚未(记录|人工确认)$", text)
+    if missing:
+        return {"kind": "requirement", "key": _requirement_key_by_label(missing.group(1)), "label": BLOCKER_LABEL}
+    pending = re.match(r"^(.+?) 适用性尚未确认（(.+)）$", text)
+    if pending:
+        return {"kind": "todo", "key": pending.group(1), "label": BLOCKER_LABEL}
+    return {"kind": "todo", "key": "", "label": ""}
+
+
+def blocker_targets(blockers):
+    """One target per blocker, in the same order."""
+    return [{"text": text, **_blocker_target(text)} for text in blockers]
+
+
+def _with_targets(payload, blockers):
+    """Add the blockers and the place they can be worked on."""
+    payload["blockers"] = blockers
+    payload["blocker_targets"] = blocker_targets(blockers)
+    return payload
+
 
 def _decimal(value, default="0"):
     try:
@@ -115,27 +170,27 @@ def calculate_quote(data):
     raw_month = str(data.get("monthly_tons", "150")).strip()
     month_match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:[-–至]\s*(\d+(?:\.\d+)?))?\s*", raw_month)
     if not month_match:
-        return {"product_code": code, "blockers": ["请填写有效的月采购量（吨）"]}
+        return _with_targets({"product_code": code}, ["请填写有效的月采购量（吨）"])
     month = Decimal(month_match.group(1))
     interval_high = Decimal(month_match.group(2)) if month_match.group(2) else None
     try:
         tons = Decimal(str(data.get("first_order_tons", "24")))
         year = int(data.get("year", 2027))
     except (TypeError, ValueError, ArithmeticError):
-        return {"product_code": code, "blockers": ["请填写有效的首批数量和价表年份"]}
+        return _with_targets({"product_code": code}, ["请填写有效的首批数量和价表年份"])
     if not month.is_finite() or not tons.is_finite() or month <= 0 or tons <= 0:
-        return {"product_code": code, "blockers": ["月采购量和首批数量必须大于零"]}
+        return _with_targets({"product_code": code}, ["月采购量和首批数量必须大于零"])
     if interval_high is not None and interval_high < month:
-        return {"product_code": code, "blockers": ["月采购量区间上限不能小于下限"]}
+        return _with_targets({"product_code": code}, ["月采购量区间上限不能小于下限"])
     tier = _tier(year, code, month)
     if tier is None:
-        return {"product_code": code, "blockers": ["未找到适用价表档位"]}
+        return _with_targets({"product_code": code}, ["未找到适用价表档位"])
     version = PriceVersion.objects.filter(year=year).first()
     if version is not None and version.status != "active":
-        return {"product_code": code, "year": year, "blockers": [f"{year} 年价表尚未确认生效，跨年报价须先确认适用价表"]}
+        return _with_targets({"product_code": code, "year": year}, [f"{year} 年价表尚未确认生效，跨年报价须先确认适用价表"])
     upper_tier = _tier(year, code, interval_high) if interval_high is not None else tier
     if upper_tier is None:
-        return {"product_code": code, "blockers": ["月采购量区间上限超出价表范围"]}
+        return _with_targets({"product_code": code}, ["月采购量区间上限超出价表范围"])
     aliases = industry_aliases()
     industry = aliases.get(data.get("industry", ""), data.get("industry", ""))
     premium = IndustryPremium.objects.filter(industry=industry).first()
@@ -239,5 +294,6 @@ def calculate_quote(data):
         "price_point_cny_kg": str(point) if point is not None else None,
         "priced": priced,
         "hard_floor": None,
+        "blocker_targets": blocker_targets(blockers),
         "blockers": blockers,
     }
