@@ -470,8 +470,12 @@ flowchart TB
 ```powershell
 cd backend
 python manage.py flush --noinput      # 清空现有数据
+python manage.py create_local_admin   # flush 会连账号一起删，先重建销售与经理账号
 python manage.py import_materials      # 按受控资料重新导入
 ```
+
+导入时询盘会认领给销售账号（优先 `local-sales`）；若执行时提示「还没有销售账号」，
+按上面的顺序先建账号再导入即可。
 
 首次使用需创建本机账号（`start.ps1` 不含此步骤，避免每次启动都重置口令）：
 

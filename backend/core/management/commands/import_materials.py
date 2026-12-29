@@ -466,10 +466,13 @@ class Command(BaseCommand):
         if inquiry.owner_id is None:
             from django.contrib.auth import get_user_model
 
-            sellers = list(get_user_model().objects.filter(groups__name="sales", is_active=True).order_by("id")[:2])
-            if len(sellers) == 1:
-                inquiry.owner = sellers[0]
+            sellers = list(get_user_model().objects.filter(groups__name="sales", is_active=True).order_by("id"))
+            if sellers:
+                # 优先本机演示账号，其次最早建立的销售账号；不按数量决定，否则多一个销售账号就会让询盘失去归属。
+                inquiry.owner = next((user for user in sellers if user.username == "local-sales"), sellers[0])
                 inquiry.save(update_fields=["owner", "updated_at"])
+            else:
+                self.stdout.write("提示：还没有销售账号，询盘暂时无人认领；执行 python manage.py create_local_admin 后重新导入即可。")
         for mail in mails:
             source_date = (re.search(r"20\d{2}-\d{2}-\d{2}", mail["heading"]) or [""])[0]
             existing = inquiry.messages.filter(sequence=mail["sequence"]).first()
